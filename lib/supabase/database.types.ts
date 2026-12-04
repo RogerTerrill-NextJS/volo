@@ -372,13 +372,13 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "aircraft_access": string | null,"bio": string | null,"certificates": (string)[],"created_at": string,"display_name": string,"flying_interests": string | null,"home_airport": string,"photo_revision": number,"photo_storage_path": string | null,"pilot_designation": Database["public"]['Enums']["pilot_designation"],"ratings": (string)[],"updated_at": string,"user_id": string
+                    "aircraft_access": string | null,"bio": string | null,"certificates": (string)[],"created_at": string,"display_name": string,"flying_interests": string | null,"home_airport": string,"photo_revision": number,"photo_storage_path": string | null,"pilot_designation": Database["public"]['Enums']["pilot_designation"],"ppl_certificate_number": string | null,"ratings": (string)[],"updated_at": string,"user_id": string
                   }
                   Insert: {
-                    "aircraft_access"?: string | null,"bio"?: string | null,"certificates"?: (string)[],"created_at"?: string,"display_name": string,"flying_interests"?: string | null,"home_airport": string,"photo_revision"?: number,"photo_storage_path"?: string | null,"pilot_designation": Database["public"]['Enums']["pilot_designation"],"ratings"?: (string)[],"updated_at"?: string,"user_id"?: string
+                    "aircraft_access"?: string | null,"bio"?: string | null,"certificates"?: (string)[],"created_at"?: string,"display_name": string,"flying_interests"?: string | null,"home_airport": string,"photo_revision"?: number,"photo_storage_path"?: string | null,"pilot_designation": Database["public"]['Enums']["pilot_designation"],"ppl_certificate_number"?: string | null,"ratings"?: (string)[],"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "aircraft_access"?: string | null,"bio"?: string | null,"certificates"?: (string)[],"created_at"?: string,"display_name"?: string,"flying_interests"?: string | null,"home_airport"?: string,"photo_revision"?: number,"photo_storage_path"?: string | null,"pilot_designation"?: Database["public"]['Enums']["pilot_designation"],"ratings"?: (string)[],"updated_at"?: string,"user_id"?: string
+                    "aircraft_access"?: string | null,"bio"?: string | null,"certificates"?: (string)[],"created_at"?: string,"display_name"?: string,"flying_interests"?: string | null,"home_airport"?: string,"photo_revision"?: number,"photo_storage_path"?: string | null,"pilot_designation"?: Database["public"]['Enums']["pilot_designation"],"ppl_certificate_number"?: string | null,"ratings"?: (string)[],"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -519,6 +519,9 @@ isOneToOne: false
                            },
 "get_or_create_flight_conversation":
 { Args: { "p_request_id": string }; Returns: string
+                           },
+"get_own_ppl_certificate_number":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "is_flight_hidden_for_participant":
 { Args: { "p_flight_id": string }; Returns: boolean

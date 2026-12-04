@@ -1,7 +1,7 @@
 import 'server-only';
 import {createServerSupabaseClient} from '../supabase/server';
 import type {ActiveMember} from '../auth/access';
-import {validateProfile,type ProfileFields} from './validation';
+import {validateProfileDetails,type ProfileFormFields} from './validation';
 
 async function profileReadClient(){
  const signal=AbortSignal.timeout(5000);
@@ -24,7 +24,7 @@ export async function getOwnProfileStatus(member:ActiveMember):Promise<'missing'
 }
 
 /** Fresh active-member access must precede this owner-only read. */
-export async function getOwnProfile(member:ActiveMember):Promise<{status:'complete';profile:ProfileFields;photoAvailable:boolean}|{status:'missing'|'unavailable'}>{
+export async function getOwnProfile(member:ActiveMember):Promise<{status:'complete';profile:ProfileFormFields;photoAvailable:boolean}|{status:'missing'|'unavailable'}>{
  try{
   const client=await profileReadClient();
   const {data,error}=await client.from('profiles').select('user_id,display_name,home_airport,pilot_designation,certificates,ratings,aircraft_access,flying_interests,bio,photo_storage_path').eq('user_id',member.userId).retry(false).maybeSingle();
@@ -33,7 +33,10 @@ export async function getOwnProfile(member:ActiveMember):Promise<{status:'comple
   if(data.user_id!==member.userId)return {status:'unavailable'};
   const {user_id:owner,photo_storage_path:photo,...fields}=data;
   void owner;
-  const result=validateProfile(fields);
-  return result.ok?{status:'complete',profile:result.value,photoAvailable:typeof photo==='string'&&photo.length>0}:{status:'unavailable'};
+  const result=validateProfileDetails(fields);
+  if(!result.ok)return {status:'unavailable'};
+  const {data:certificateNumber,error:certificateError}=await client.rpc('get_own_ppl_certificate_number').retry(false);
+  if(certificateError||!(certificateNumber===null||typeof certificateNumber==='string'))return {status:'unavailable'};
+  return {status:'complete',profile:{...result.value,ppl_certificate_number:certificateNumber},photoAvailable:typeof photo==='string'&&photo.length>0};
  }catch{return {status:'unavailable'};}
 }

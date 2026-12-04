@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {validateProfile, type ProfileField} from '../lib/profiles/validation.ts';
 
-const required = {display_name:'Licensed Pilot', home_airport:'KPAO', pilot_designation:'licensed'};
+const required = {display_name:'Licensed Pilot', home_airport:'KPAO', pilot_designation:'licensed',ppl_certificate_number:'001234'};
 function rejects(input:unknown, field?:ProfileField) {
   const result=validateProfile(input);
   assert.equal(result.ok,false);
@@ -12,7 +12,7 @@ function rejects(input:unknown, field?:ProfileField) {
   return result;
 }
 
-test('licensed pilots have normalized fields without mandatory certificates',()=>{
+test('licensed pilots have normalized fields with optional certificate selections',()=>{
   assert.deepEqual(validateProfile({...required, display_name:'  Licensed Pilot  ',home_airport:' kpao '}),{
     ok:true,value:{...required,certificates:[],ratings:[],aircraft_access:null,flying_interests:null,bio:null},
   });
@@ -58,5 +58,14 @@ test('protected and unexpected fields are rejected without returning submitted v
   }
   for(const value of [null,[],true,'profile'])rejects(value);
   const result=rejects({display_name:'',home_airport:'?',pilot_designation:''});
-  assert.deepEqual(Object.keys(result.fieldErrors).sort(),['display_name','home_airport','pilot_designation']);
+  assert.deepEqual(Object.keys(result.fieldErrors).sort(),['display_name','home_airport','pilot_designation','ppl_certificate_number']);
+});
+
+test('profile saves require a PPL Certificate Number and preserve leading zeroes',()=>{
+  for(const value of [undefined,null,'',' \t\n','\uFEFF\u00A0',1234,'123\n456','A'.repeat(81)]) {
+    rejects({...required,ppl_certificate_number:value},'ppl_certificate_number');
+  }
+  const result=validateProfile({...required,ppl_certificate_number:'  001234  '});
+  assert.equal(result.ok,true);
+  if(result.ok)assert.equal(result.value.ppl_certificate_number,'001234');
 });

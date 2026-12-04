@@ -15,14 +15,15 @@ test('legacy labels with embedded line breaks remain single values through edit 
  const {profileFormValues,profileFormInput}=await import('../lib/profiles/form-state.ts');
  const {credentialOptions}=await import('../lib/profiles/credentials.ts');
  const {validateProfile}=await import('../lib/profiles/validation.ts');
- const before={display_name:'Pilot',home_airport:'KPAO',pilot_designation:'licensed' as const,certificates:['Glider\nCommercial Pilot','Space\rPilot'],ratings:[],aircraft_access:null,flying_interests:null,bio:null};
+ const before={display_name:'Pilot',home_airport:'KPAO',pilot_designation:'licensed' as const,ppl_certificate_number:'001234',certificates:['Glider\nCommercial Pilot','Space\rPilot'],ratings:[],aircraft_access:null,flying_interests:null,bio:null};
  const values=profileFormValues(before);
  const options=credentialOptions('certificates',values.certificates??[]);
  assert.deepEqual(options.filter(option=>option.checked).map(option=>option.value),before.certificates);
- const form=new FormData();form.set('display_name','Pilot');form.set('home_airport','KPAO');form.set('pilot_designation','licensed');
+ const form=new FormData();form.set('display_name','Pilot');form.set('home_airport','KPAO');form.set('pilot_designation','licensed');form.set('ppl_certificate_number','001234');
  for(const option of options.filter(option=>option.checked))form.append('certificates[]',JSON.stringify(option.value));
  const result=validateProfile(profileFormInput(form));assert.equal(result.ok,true);
  if(result.ok)assert.deepEqual(result.value.certificates,before.certificates);
  const failed=profileFailureState({revision:0,values:{},fieldErrors:{},message:null,reload:false},form,{code:'invalid_input'});
  assert.deepEqual(failed.values.certificates,before.certificates);
+ assert.equal(failed.values.ppl_certificate_number,'001234');
 });

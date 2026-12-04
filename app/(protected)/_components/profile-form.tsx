@@ -24,12 +24,12 @@ export default function ProfileForm({unavailable=false,initial=empty,save,permal
   if(!validated.ok){event.preventDefault();setLocal(validated);return;}
   submitting.current=true;setLocal(null);
  }
- function text(field:'display_name'|'home_airport'|'aircraft_access'|'flying_interests'|'bio',label:string,help:string,rows?:number){
+ function text(field:'display_name'|'home_airport'|'ppl_certificate_number'|'aircraft_access'|'flying_interests'|'bio',label:string,help:string,rows?:number){
   const id=`profile-${field}`,description=`${id}-help${errors[field]?` ${id}-error`:''}`;
   return <div className="space-y-2">
    <label htmlFor={id} className="block text-sm font-medium">{label}</label>
    {rows?<textarea id={id} name={field} rows={rows} defaultValue={state.values[field]??''} aria-invalid={errors[field]?true:undefined} aria-describedby={description} className={inputClass}/>
-    :<input id={id} name={field} required autoComplete={field==='display_name'?'nickname':'off'} autoCapitalize={field==='home_airport'?'characters':'words'} defaultValue={state.values[field]??''} aria-invalid={errors[field]?true:undefined} aria-describedby={description} className={inputClass}/>}
+    :<input id={id} name={field} required autoComplete={field==='display_name'?'nickname':'off'} autoCapitalize={field==='home_airport'?'characters':field==='ppl_certificate_number'?'none':'words'} spellCheck={field==='ppl_certificate_number'?false:undefined} defaultValue={state.values[field]??''} aria-invalid={errors[field]?true:undefined} aria-describedby={description} className={inputClass}/>}
    <p id={`${id}-help`} className="text-sm text-zinc-600">{help}</p>
    {errors[field]&&<p id={`${id}-error`} className="text-sm text-red-700">{errors[field]}</p>}
   </div>;
@@ -62,6 +62,7 @@ export default function ProfileForm({unavailable=false,initial=empty,save,permal
    <label className="flex min-h-11 items-center gap-3"><input type="checkbox" name="pilot_designation" value="licensed" required defaultChecked={state.values.pilot_designation==='licensed'} className="h-5 w-5"/>I am a licensed pilot</label>
    {errors.pilot_designation&&<p id="profile-pilot_designation-error" className="text-sm text-red-700">{errors.pilot_designation}</p>}
   </fieldset>
+  {text('ppl_certificate_number','PPL Certificate Number','Required. Only you can see this number in VOLO.')}
   <h2 className="text-xl font-semibold">More about your flying (optional)</h2>
   {credentials('certificates','Certificates')}
   {credentials('ratings','Ratings')}

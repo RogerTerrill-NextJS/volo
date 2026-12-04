@@ -21,7 +21,7 @@ test('saved aliases select canonical checkboxes while unknown legacy values rema
 });
 
 test('client form extraction validates multiple selections and clearing groups',()=>{
- const form=new FormData();form.set('display_name','Pilot');form.set('home_airport','KPAO');form.set('pilot_designation','licensed');
+ const form=new FormData();form.set('display_name','Pilot');form.set('home_airport','KPAO');form.set('pilot_designation','licensed');form.set('ppl_certificate_number','001234');
  form.append('certificates[]',JSON.stringify('PPL-Private Pilot'));form.append('certificates[]',JSON.stringify('CPL-Commercial Pilot'));
  form.append('ratings[]',JSON.stringify('IR-Instrument Rating'));form.append('ratings[]',JSON.stringify('MEI-Multi-Engine Instructor'));form.set('$ACTION_ID_test','');
  let result=validateProfile(profileFormInput(form));assert.equal(result.ok,true);

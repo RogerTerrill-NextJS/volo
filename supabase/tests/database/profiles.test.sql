@@ -28,12 +28,18 @@ reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","role":"authenticated"}', true);
-select lives_ok($$insert into public.profiles (display_name, home_airport, pilot_designation) values ('Owner Pilot', 'KPAO', 'licensed')$$, 'Active owner creates profile using authenticated identity');
+select throws_ok($$insert into public.profiles (display_name, home_airport, pilot_designation) values ('Owner Pilot', 'KPAO', 'licensed')$$, '42501', null, 'Profile creation requires a PPL Certificate Number');
+select lives_ok($$insert into public.profiles (display_name, home_airport, pilot_designation, ppl_certificate_number) values ('Owner Pilot', 'KPAO', 'licensed', '001234') returning user_id$$, 'Active owner creates profile using authenticated identity');
 select is((select count(*)::integer from public.profiles where user_id in (
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   'cccccccc-cccc-4ccc-8ccc-cccccccccccc')), 3, 'Active member reads network profiles');
 select is((select certificates from public.profiles where user_id = auth.uid()), '{}'::text[], 'Certificates can be omitted');
-select throws_ok($$insert into public.profiles (display_name, home_airport, pilot_designation) values ('Duplicate', 'KPAO', 'licensed')$$, '23505', null, 'Only one profile per identity');
+select is(public.get_own_ppl_certificate_number(), '001234', 'Owner reads their own certificate number with leading zeroes');
+select throws_ok('select ppl_certificate_number from public.profiles', '42501', null, 'Raw profile queries cannot read certificate numbers');
+select throws_ok('update public.profiles set ppl_certificate_number = null where user_id = auth.uid()', '42501', null, 'Owner cannot clear a certificate number');
+select throws_ok($$update public.profiles set ppl_certificate_number = E' \t' where user_id = auth.uid()$$, '23514', null, 'Whitespace-only certificate number rejected');
+select throws_ok($$update public.profiles set ppl_certificate_number = U&'\FEFF' where user_id = auth.uid()$$, '23514', null, 'Unicode whitespace-only certificate number rejected');
+select throws_ok($$insert into public.profiles (display_name, home_airport, pilot_designation, ppl_certificate_number) values ('Duplicate', 'KPAO', 'licensed', '001234')$$, '23505', null, 'Only one profile per identity');
 select throws_ok($$insert into public.profiles (user_id, display_name, home_airport, pilot_designation) values ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'Impersonated', 'KPAO', 'licensed')$$, '42501', null, 'Client cannot supply another profile identity');
 select set_config('volo.profile_initial_updated_at', (select updated_at::text from public.profiles where user_id = auth.uid()), true);
 select lives_ok($$update public.profiles set certificates = array['Private pilot'], ratings = array['Instrument'], aircraft_access = 'Flying club C172', flying_interests = 'Day trips', bio = 'Local pilot' where user_id = auth.uid()$$, 'Owner updates permitted optional fields');
@@ -69,10 +75,15 @@ select throws_ok($$update public.profiles set bio = repeat('B', 2001) where user
 select lives_ok('update public.profiles set aircraft_access = null, flying_interests = null, bio = null where user_id = auth.uid()', 'Optional text can be cleared');
 
 select set_config('request.jwt.claims', '{"sub":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee","role":"authenticated"}', true);
-select throws_ok($$insert into public.profiles (display_name, home_airport, pilot_designation) values ('Student', 'S1', 'student')$$, '23514', null, 'Student profile creation rejected');
-select lives_ok($$insert into public.profiles (display_name, home_airport, pilot_designation) values ('Lev', 'S1', 'licensed')$$, 'Licensed profile needs no certificates or ratings');
+select throws_ok($$insert into public.profiles (display_name, home_airport, pilot_designation, ppl_certificate_number) values ('Student', 'S1', 'student', 'TEST-STUDENT')$$, '23514', null, 'Student profile creation rejected');
+select lives_ok($$insert into public.profiles (display_name, home_airport, pilot_designation, ppl_certificate_number) values ('Lev', 'S1', 'licensed', 'TEST-LEV')$$, 'Certificate selections and ratings are optional');
 select throws_ok($$update public.profiles set pilot_designation = 'student' where user_id = auth.uid()$$, '23514', null, 'Owner cannot change to a student profile');
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","role":"authenticated"}', true);
+select is(public.get_own_ppl_certificate_number(), null::text, 'Legacy owner has no certificate number');
+select throws_ok('select ppl_certificate_number from public.profiles', '42501', null, 'Admins cannot read certificate numbers from profiles');
+select throws_ok($$update public.profiles set bio = 'Legacy edit' where user_id = auth.uid()$$, '42501', null, 'Legacy owner must provide their certificate number on edit');
+select lives_ok($$update public.profiles set ppl_certificate_number = 'LEGACY-01' where user_id = auth.uid() returning user_id$$, 'Legacy owner can add their certificate number');
+select is(public.get_own_ppl_certificate_number(), 'LEGACY-01', 'Admin owner reads only their own certificate number');
 with changed as (update public.profiles set bio = 'Admin override' where user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' returning user_id)
 select is((select count(*)::integer from changed), 0, 'Admin session has no cross-owner edit override');
 reset role;
@@ -83,6 +94,7 @@ update public.memberships set status = 'disabled', disabled_at = now(), disabled
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","role":"authenticated","user_metadata":{"role":"admin","status":"active"}}', true);
 select is((select count(*)::integer from public.profiles), 0, 'Disabling owner revokes reads with existing JWT');
+select is(public.get_own_ppl_certificate_number(), null::text, 'Disabled owner cannot read their certificate number');
 with changed as (update public.profiles set bio = 'Disabled write' where user_id = auth.uid() returning user_id)
 select is((select count(*)::integer from changed), 0, 'Disabling owner revokes writes with existing JWT');
 select throws_ok($$insert into public.profiles (display_name, home_airport, pilot_designation) values ('Disabled', 'KPAO', 'licensed')$$, '42501', null, 'Disabled owner cannot create profile');
