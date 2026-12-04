@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select no_plan();
 select has_function('public','change_flight_recipient',array['uuid','uuid','boolean'],'Guarded recipient boundary exists');
-select has_function('public','create_private_flight',array['text','text','timestamp with time zone','text','text','integer','text','uuid[]'],'Atomic private creation exists');
+select has_function('public','publish_flight_with_photo',array['text','text','timestamp with time zone','text','text','integer','text','flight_visibility','uuid','uuid[]'],'Atomic private creation exists');
 insert into auth.users(id,email) select ('17900000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'recipient-'||n||'@example.invalid' from generate_series(1,5) n;
 insert into public.memberships(user_id,role,status,disabled_at,disabled_reason)
 select ('17900000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,
@@ -12,8 +12,11 @@ select ('17900000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,
  case when n=4 then now() end,case when n=4 then 'Owned fixture' end
 from generate_series(1,4) n;
 insert into public.profiles(user_id,display_name,home_airport,pilot_designation) values('17900000-0000-4000-8000-000000000001','Owner','KPAO','licensed');
+insert into flight_private.aircraft_photo_uploads(id,owner_id,image)
+ values('17930000-0000-4000-8000-000000000001','17900000-0000-4000-8000-000000000001',decode('524946460000000057454250','hex'));
 create function pg_temp.make_private(ids uuid[]) returns uuid language sql as $$
- select public.create_private_flight('KPAO','KSQL',clock_timestamp()+interval '2 days','UTC','C172',2,'',ids);
+ select public.publish_flight_with_photo('KPAO','KSQL',clock_timestamp()+interval '2 days','UTC','C172',2,'',
+  'PRIVATE',case when ids is null then null::uuid else '17930000-0000-4000-8000-000000000001'::uuid end,ids);
 $$;
 create function pg_temp.change_recipient(target uuid,chosen boolean) returns uuid language sql as $$
  select public.change_flight_recipient('17910000-0000-4000-8000-000000000001',target,chosen);

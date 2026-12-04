@@ -2,12 +2,15 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select no_plan();
-select has_function('public','edit_flight',array['uuid','timestamp with time zone','text','text','timestamp with time zone','text','text','integer','text'],'Owner edit RPC exists');
+select has_function('public','save_flight_with_photo',array['uuid','timestamp with time zone','text','text','timestamp with time zone','text','text','integer','text','uuid'],'Owner edit RPC exists');
 insert into auth.users(id,email) select ('19700000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'edit-'||n||'@example.invalid' from generate_series(1,5) n;
 insert into public.memberships(user_id,role) select ('19700000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,case when n=4 then 'admin' else 'member' end::public.member_role from generate_series(1,4) n;
 insert into public.profiles(user_id,display_name,home_airport,pilot_designation) select ('19700000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'Edit pilot','KPAO','licensed' from generate_series(1,4) n;
 insert into public.flights(id,owner_id,departure_airport,destination_airport,departure_at,departure_timezone,aircraft_description,pilot_places,visibility)
 select ('19710000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'19700000-0000-4000-8000-000000000001','KPAO','KSQL',now()+interval '2 days','UTC','C172',2,case when n=2 then 'PRIVATE' else 'NETWORK' end::public.flight_visibility from generate_series(1,4) n;
+insert into public.flight_aircraft_photos(flight_id,upload_id,image)
+ select id,gen_random_uuid(),decode('524946460000000057454250','hex') from public.flights
+ where owner_id='19700000-0000-4000-8000-000000000001';
 insert into public.flight_recipients(flight_id,user_id) values('19710000-0000-4000-8000-000000000002','19700000-0000-4000-8000-000000000002');
 insert into public.flight_requests(id,flight_id,requester_id) select ('19720000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,('19710000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'19700000-0000-4000-8000-000000000002' from generate_series(1,2) n;
 update public.flight_requests set status='accepted' where flight_id='19710000-0000-4000-8000-000000000001';
@@ -19,12 +22,12 @@ create function pg_temp.edit(f integer default 1,overrides jsonb default '{}') r
 declare v jsonb;begin
  select to_jsonb(r) into v from edit_original r;
  v:=v||overrides;
- return public.edit_flight(('19710000-0000-4000-8000-'||lpad(f::text,12,'0'))::uuid,(v->>'updated_at')::timestamptz,v->>'departure_airport',v->>'destination_airport',(v->>'departure_at')::timestamptz,v->>'departure_timezone',v->>'aircraft_description',(v->>'pilot_places')::integer,v->>'notes');
+ return public.save_flight_with_photo(('19710000-0000-4000-8000-'||lpad(f::text,12,'0'))::uuid,(v->>'updated_at')::timestamptz,v->>'departure_airport',v->>'destination_airport',(v->>'departure_at')::timestamptz,v->>'departure_timezone',v->>'aircraft_description',(v->>'pilot_places')::integer,v->>'notes');
 end;$$;
-select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid='public.edit_flight(uuid,timestamptz,text,text,timestamptz,text,text,integer,text)'::regprocedure),'Definer edit has fixed search path');
-select ok(has_function_privilege('authenticated','public.edit_flight(uuid,timestamptz,text,text,timestamptz,text,text,integer,text)','EXECUTE'),'Authenticated edit granted');
-select ok(not has_function_privilege('anon','public.edit_flight(uuid,timestamptz,text,text,timestamptz,text,text,integer,text)','EXECUTE'),'Anonymous edit revoked');
-select ok(not has_function_privilege('service_role','public.edit_flight(uuid,timestamptz,text,text,timestamptz,text,text,integer,text)','EXECUTE'),'Service role edit revoked');
+select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid='public.save_flight_with_photo(uuid,timestamptz,text,text,timestamptz,text,text,integer,text,uuid)'::regprocedure),'Definer edit has fixed search path');
+select ok(has_function_privilege('authenticated','public.save_flight_with_photo(uuid,timestamptz,text,text,timestamptz,text,text,integer,text,uuid)','EXECUTE'),'Authenticated edit granted');
+select ok(not has_function_privilege('anon','public.save_flight_with_photo(uuid,timestamptz,text,text,timestamptz,text,text,integer,text,uuid)','EXECUTE'),'Anonymous edit revoked');
+select ok(not has_function_privilege('service_role','public.save_flight_with_photo(uuid,timestamptz,text,text,timestamptz,text,text,integer,text,uuid)','EXECUTE'),'Service role edit revoked');
 set local role anon;
 select throws_ok($$select pg_temp.edit()$$,'42501',null,'Anonymous edit denied');
 reset role;

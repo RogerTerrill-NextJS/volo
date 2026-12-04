@@ -83,7 +83,7 @@ export async function startRealAuthApp({repositoryRoot:root,stack,signal,applica
       if(password)globalThis.__voloPasswordWrites=(globalThis.__voloPasswordWrites??0)+1;
       const mode=globalThis.__voloCompletionMode;
       if(mode==='record-failure'&&url.pathname==='/rest/v1/rpc/record_invitation_password')return Response.json({code:'fixture_unavailable'},{status:503});
-      if(['/rest/v1/rpc/create_flight','/rest/v1/rpc/create_private_flight'].includes(url.pathname)){
+      if(url.pathname==='/rest/v1/rpc/publish_flight_with_photo'){
         globalThis.__voloFlightCreateCalls=(globalThis.__voloFlightCreateCalls??0)+1;
         if(globalThis.__voloFlightCreateMode?.startsWith('disable:')){
           const subject=globalThis.__voloFlightCreateMode.slice(8);
@@ -121,7 +121,7 @@ export async function startRealAuthApp({repositoryRoot:root,stack,signal,applica
       if(url.pathname==='/rest/v1/rpc/cancel_flight'){
         globalThis.__voloCancellationCalls=(globalThis.__voloCancellationCalls??0)+1;
       }
-      if(url.pathname==='/rest/v1/rpc/edit_flight'){
+      if(url.pathname==='/rest/v1/rpc/save_flight_with_photo'){
         globalThis.__voloEditCalls=(globalThis.__voloEditCalls??0)+1;
         const mode=globalThis.__voloEditMode;
         if(mode?.startsWith('accept:')||mode?.startsWith('disable:')){
@@ -191,7 +191,7 @@ export async function startRealAuthApp({repositoryRoot:root,stack,signal,applica
         if(!changed.ok)throw new Error('Owned history race setup rejected');
       }
 
-      if(url.pathname==='/rest/v1/rpc/edit_flight'){
+      if(url.pathname==='/rest/v1/rpc/save_flight_with_photo'){
         if(globalThis.__voloEditMode==='lost'){await response.text();throw new Error('Owned fixture discarded committed edit response');}
         if(globalThis.__voloEditMode==='malformed'){await response.text();return Response.json({code:'updated',flightId:'private-edit-error-canary',updatedAt:'invalid'});}
       }
@@ -221,8 +221,8 @@ export async function startRealAuthApp({repositoryRoot:root,stack,signal,applica
         if(globalThis.__voloDecisionMode==='lost'){await response.text();throw new Error('Owned fixture discarded committed decision response');}
         if(globalThis.__voloDecisionMode==='malformed'){await response.text();return Response.json({code:'decided',requestId:'private-decision-error-canary',status:'accepted'});}
       }
-      if(globalThis.__voloFlightCreateMode==='malformed'&&['/rest/v1/rpc/create_flight','/rest/v1/rpc/create_private_flight'].includes(url.pathname)){await response.text();return Response.json('private-flight-error-canary');}
-      if(globalThis.__voloFlightCreateMode==='lost'&&['/rest/v1/rpc/create_flight','/rest/v1/rpc/create_private_flight'].includes(url.pathname)){await response.text();throw new Error('Owned fixture discarded committed create response');}
+      if(globalThis.__voloFlightCreateMode==='malformed'&&url.pathname==='/rest/v1/rpc/publish_flight_with_photo'){await response.text();return Response.json('private-flight-error-canary');}
+      if(globalThis.__voloFlightCreateMode==='lost'&&url.pathname==='/rest/v1/rpc/publish_flight_with_photo'){await response.text();throw new Error('Owned fixture discarded committed create response');}
       if(url.pathname==='/rest/v1/rpc/mark_notification_read'&&globalThis.__voloInterestMode==='notification-lost'){await response.text();throw new Error('Owned notification receipt lost');}
       if(url.pathname==='/rest/v1/rpc/submit_flight_interest'){
         if(globalThis.__voloInterestMode==='malformed'){await response.text();return Response.json({code:'submitted',requestId:'private-interest-error-canary',status:'pending'});}
@@ -296,6 +296,7 @@ if(mode==='reconcile')policy.effect=async(member,input)=>{const observed=receipt
       await put('app/api/member-overview/route.ts',`import {listAdminMembers} from '../../../lib/auth/member-admin-query';import {applyPrivateResponseHeaders} from '../../../lib/http/private-response';export async function GET(request:Request){const value=await listAdminMembers(new URL(request.url).searchParams.get('after')??undefined);const headers=new Headers();applyPrivateResponseHeaders(headers);return Response.json(value,{headers});}`);
     }
     if(flights){
+      await cp(path.join(root,'app/api/flights'),path.join(directory,'app/api/flights'),{recursive:true});
       await cp(path.join(root,'app/(protected)/dashboard/outcomes'),path.join(directory,'app/(protected)/dashboard/outcomes'),{recursive:true});
       await put('app/api/outcome-control/route.ts',`type State=typeof globalThis & {__voloOutcomeMode?:string};export async function POST(request:Request){const mode=await request.text();if(!['off','lost'].includes(mode))return new Response(null,{status:400});(globalThis as State).__voloOutcomeMode=mode;return Response.json({ok:true});}`);
       await put('app/dashboard/message-fixture/page.tsx',`import {sendMessage} from '../../../lib/messages/actions';import Form from '../../form';export default function Page(){return <main><Form action={sendMessage} label="Message fixture"/></main>}`);
@@ -356,7 +357,17 @@ if(mode==='reconcile')policy.effect=async(member,input)=>{const observed=receipt
     const forms=[...html.matchAll(/<form\b[^>]*>([\s\S]*?)<\/form>/g)].map(match=>[...match[1].matchAll(/<input\b[^>]*>/g)].flatMap(input=>{const name=input[0].match(/name="(\$ACTION_[^"]+)"/)?.[1];return name?[[decode(name),decode(input[0].match(/value="([^"]*)"/)?.[1]??'')]]:[];}));
     const ids=forms.map(entries=>JSON.parse(entries.find(([name])=>name.endsWith(':0'))[1]).id);if(ids.length!==2)throw new Error();
     const {encodeReply}=createRequire(import.meta.url)('next/dist/compiled/react-server-dom-webpack/client.node.js');
+    const photoFixture=Buffer.from('UklGRjQAAABXRUJQVlA4ICgAAACQAQCdASoEAAMAAUAmJYgCdLoAA5gA/ueL/2psVU87v0KNlEvmAAAA','base64');
+    const uploadFlightPhoto=async session=>{
+      const response=await request('/api/flights/aircraft-photo',{session,method:'POST',
+        headers:{Origin:origin,'Content-Type':'image/webp'},body:photoFixture});
+      if(response.status!==200)throw Error('Owned aircraft photo upload failed: '+response.status);
+      const result=await response.json();
+      if(result.code!=='uploaded'||!result.uploadId)throw Error('Owned aircraft photo was not confirmed');
+      return result.uploadId;
+    };
     return {origin,request,close,effects:()=>effects.slice(),diagnostics:()=>output,
+      uploadFlightPhoto,
       async invitationForms(session){
         const html=await (await request('/admin/invitations',{session})).text();
         return [...html.matchAll(/<form\b[^>]*>([\s\S]*?)<\/form>/g)].filter(match=>match[1].includes('$ACTION_')).map(match=>{
@@ -371,7 +382,8 @@ if(mode==='reconcile')policy.effect=async(member,input)=>{const observed=receipt
         else {const data=new FormData();for(const [key,value] of form.fields)if(!key.startsWith('$ACTION_'))data.append(key,value);for(const [key,value] of Object.entries(fields))data.set(key,value);body=await encodeReply([null,data]);headers.set('Accept','text/x-component');headers.set('Next-Action',form.id);}
         return request('/admin/invitations',{session,method:'POST',headers,body});
       },
-      createFlight(fields,{page=false,...settings}={}){
+      async createFlight(fields,{page=false,withPhoto=false,...settings}={}){
+        if(withPhoto)fields={aircraft_photo:await uploadFlightPhoto(settings.session),...fields};
         return invokeFlightAction(page?'/dashboard/flights/new':'/dashboard/flight-create-fixture',fields,settings);
       },
       sendMessage(fields,settings={}){return invokeFlightAction('/dashboard/message-fixture',fields,settings);},

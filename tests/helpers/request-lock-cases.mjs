@@ -97,12 +97,13 @@ export async function verifyFlightCancellationLocks({sql,session,until}){
     insert into public.memberships(user_id) values ('${owner}'),('${requester}');
     insert into public.profiles(user_id,display_name,home_airport,pilot_designation) values ('${owner}','Cancel owner','KPAO','licensed'),('${requester}','Cancel requester','KPAO','licensed');
     insert into public.flights(id,owner_id,departure_airport,destination_airport,departure_at,departure_timezone,aircraft_description,pilot_places,visibility) values ('${flight}','${owner}','KPAO','KSQL',now()+interval '2 days','UTC','C172',1,'PRIVATE');
+    insert into public.flight_aircraft_photos(flight_id,upload_id,image) values ('${flight}',gen_random_uuid(),decode('524946460000000057454250','hex'));
     insert into public.flight_recipients(flight_id,user_id) values ('${flight}','${requester}');
     insert into public.flight_requests(id,flight_id,requester_id,introductory_note) values ('${request}','${flight}','${requester}','Preserved introduction');
     ${kind.includes('submit')?`update public.flight_requests set status='withdrawn' where id='${request}';`:''}`);
    const original=JSON.parse(sql(`select to_jsonb(f) from public.flights f where id='${flight}';`));
    const originalRequest=JSON.parse(sql(`select to_jsonb(r) from public.flight_requests r where id='${request}';`));
-   const operations={cancel:auth(owner,`select public.cancel_flight('${flight}');`),accept:auth(owner,`select public.decide_flight_request('${flight}','${request}','accepted');`),withdraw:auth(requester,`select public.withdraw_flight_request('${flight}','${request}');`),submit:auth(requester,`select public.submit_flight_interest('${flight}','Preserved introduction');`),edit:auth(owner,`select public.edit_flight('${flight}','${original.updated_at}','KPAO','KSQL','${original.departure_at}','UTC','C172',1,'Edited note');`)};
+   const operations={cancel:auth(owner,`select public.cancel_flight('${flight}');`),accept:auth(owner,`select public.decide_flight_request('${flight}','${request}','accepted');`),withdraw:auth(requester,`select public.withdraw_flight_request('${flight}','${request}');`),submit:auth(requester,`select public.submit_flight_interest('${flight}','Preserved introduction');`),edit:auth(owner,`select public.save_flight_with_photo('${flight}','${original.updated_at}','KPAO','KSQL','${original.departure_at}','UTC','C172',1,'Edited note');`)};
    first=session(firstName,`begin;${operations[firstOp]}
     select json_build_object('snapshot',to_jsonb(f)) from public.flights f where id='${flight}';
     select json_build_object('requestSnapshot',to_jsonb(r)) from public.flight_requests r where id='${request}';
@@ -159,11 +160,12 @@ export async function verifyFlightEditLocks({sql,session,until}){
     insert into public.memberships(user_id) values ('${owner}'),('${requester}'),('${other}');
     insert into public.profiles(user_id,display_name,home_airport,pilot_designation) values ('${owner}','Edit owner','KPAO','licensed'),('${requester}','Edit requester','KPAO','licensed'),('${other}','Edit other','KPAO','licensed');
     insert into public.flights(id,owner_id,departure_airport,destination_airport,departure_at,departure_timezone,aircraft_description,pilot_places,visibility) values ('${flight}','${owner}','KPAO','KSQL',now()+interval '2 days','UTC','C172',2,'PRIVATE');
+    insert into public.flight_aircraft_photos(flight_id,upload_id,image) values ('${flight}',gen_random_uuid(),decode('524946460000000057454250','hex'));
     insert into public.flight_recipients(flight_id,user_id) values ('${flight}','${requester}'),('${flight}','${other}');
     insert into public.flight_requests(id,flight_id,requester_id,introductory_note) values ('${request}','${flight}','${requester}','First introduction'),('${competing}','${flight}','${other}','Other introduction');
     ${accepted?`update public.flight_requests set status='accepted' where ${accepted===2?`flight_id='${flight}'`:`id='${request}'`};`:''}`);
    const original=JSON.parse(sql(`select to_jsonb(f) from public.flights f where id='${flight}';`));
-   const edit=(start='KPAO',capacity=2,note=null)=>auth(owner,`select public.edit_flight('${flight}','${original.updated_at}','${start}','KSQL','${original.departure_at}','UTC','C172',${capacity},${note?`'${note}'`:'null'});`);
+   const edit=(start='KPAO',capacity=2,note=null)=>auth(owner,`select public.save_flight_with_photo('${flight}','${original.updated_at}','${start}','KSQL','${original.departure_at}','UTC','C172',${capacity},${note?`'${note}'`:'null'});`);
    const operations={material:edit('KSFO'),capacity:edit('KPAO',1),note:edit('KPAO',2,'First edit'),'other-note':edit('KPAO',2,'Second edit'),accept:auth(owner,`select public.decide_flight_request('${flight}','${request}','accepted');`),'other-accept':auth(owner,`select public.decide_flight_request('${flight}','${competing}','accepted');`),withdraw:auth(requester,`select public.withdraw_flight_request('${flight}','${request}');`)};
    first=session(firstName,`begin;${operations[firstOp]} select json_build_object('snapshot',to_jsonb(f)) from public.flights f where id='${flight}';\n\\echo winner_ready`,{hold:true});
    await until(()=>first.ready()||first.finished(),'First edit race operation did not become ready');assert.ok(first.ready(),'First edit race operation failed');

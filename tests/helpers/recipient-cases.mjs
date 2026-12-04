@@ -5,6 +5,7 @@ import {verifyRecipientLock} from './recipient-lock-case.mjs';
 export async function verifyRecipientSelection({stack,app,scenario,accounts,sessions,clients,admin,fields}){
  const checked=async query=>{const r=await query.retry(false);assert.equal(r.error,null,'Owned recipient fixture operation');return r.data;};
  const owner=accounts.member.id,target=accounts.admin.id,other=accounts.noProfile.id;
+ const post=(values,settings={})=>app.createFlight(values,{session:sessions.member,...settings});
  const owned=()=>checked(admin.from('flights').select('id,visibility').eq('owner_id',owner));
  const audience=id=>checked(admin.from('flight_recipients').select('user_id').eq('flight_id',id).order('user_id'));
  const visible=(client,id)=>checked(client.from('flights').select('id').eq('id',id));
@@ -25,18 +26,19 @@ export async function verifyRecipientSelection({stack,app,scenario,accounts,sess
   assert.ok(result.rows.every(row=>Object.keys(row).sort().join(',')==='display_name,home_airport,photoAvailable,user_id'));
  });
  await scenario('recipient_atomic_create_validates_every_identity_and_rolls_back',async()=>{
+  const aircraft_photo=await app.uploadFlightPhoto(sessions.member);
   for(const ids of [[target,accounts.disabled.id],[owner],[target,target],['private-canary'],[accounts.absent.id]]){
-   const before=await owned();const body=await text(await app.createFlight({...fields,visibility:'PRIVATE',recipient_ids:JSON.stringify(ids)},{session:sessions.member}));
+   const before=await owned();const body=await text(await post({...fields,aircraft_photo,visibility:'PRIVATE',recipient_ids:JSON.stringify(ids)},{session:sessions.member}));
    assert.ok(body.includes('"code":"invalid_input"'));assert.deepEqual(await owned(),before,'Invalid recipient batch leaves no created flight');
   }
-  const before=await owned();const body=await text(await app.createFlight({...fields,visibility:'PRIVATE',recipient_ids:JSON.stringify([target,other])},{session:sessions.member}));
+  const before=await owned();const body=await text(await post({...fields,aircraft_photo,visibility:'PRIVATE',recipient_ids:JSON.stringify([target,other])},{session:sessions.member}));
   assert.ok(body.includes('"code":"created"'));assert.ok(body.includes('"recipientCount":2'));
   const added=(await owned()).filter(row=>!before.some(old=>old.id===row.id));assert.equal(added.length,1);flight=added[0].id;
   assert.equal(added[0].visibility,'PRIVATE');assert.deepEqual((await audience(flight)).map(row=>row.user_id).sort(),[target,other].sort());
   assert.equal((await visible(clients.admin,flight)).length,1);assert.equal((await visible(clients.noProfile,flight)).length,1);
   assert.equal((await visible(clients.adminNoProfile,flight)).length,0);
-  const invalidNetwork=await text(await app.createFlight({...fields,visibility:'NETWORK',recipient_ids:JSON.stringify([target])},{session:sessions.member}));assert.ok(invalidNetwork.includes('"code":"invalid_input"'));
-  const page=await text(await app.createFlight({...fields,visibility:'PRIVATE',recipient_ids:JSON.stringify([target])},{session:sessions.member,page:true,transport:'native'}));
+  const invalidNetwork=await text(await post({...fields,visibility:'NETWORK',recipient_ids:JSON.stringify([target])},{session:sessions.member}));assert.ok(invalidNetwork.includes('"code":"invalid_input"'));
+  const page=await text(await post({...fields,visibility:'PRIVATE',recipient_ids:JSON.stringify([target])},{page:true,transport:'native',withPhoto:true}));
   assert.ok(page.includes('Private flight published to your selected pilots.'));assert.ok(!page.includes('Only you can see it;'));
  });
  await scenario('recipient_actions_guard_owner_identity_origin_and_exact_fields',async()=>{
@@ -72,7 +74,7 @@ export async function verifyRecipientSelection({stack,app,scenario,accounts,sess
  await scenario('recipient_atomic_create_rechecks_stale_candidate_membership',async()=>{
   const before=await owned();assert.equal((await app.request('/api/flight-create-control',{method:'POST',body:'disable:'+target})).status,200);
   try{
-   const body=await text(await app.createFlight({...fields,visibility:'PRIVATE',recipient_ids:JSON.stringify([target])},{session:sessions.member}));
+   const body=await text(await post({...fields,visibility:'PRIVATE',recipient_ids:JSON.stringify([target])},{withPhoto:true}));
    assert.ok(body.includes('"code":"invalid_input"'));assert.deepEqual(await owned(),before);
   }finally{await app.request('/api/flight-create-control',{method:'POST',body:'off'});await stack.setMembership(target,{role:'admin',status:'active'});}
  });

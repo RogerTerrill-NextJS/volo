@@ -36,6 +36,25 @@ isOneToOne: false
       referencedColumns: ["user_id"]
     }
                   ]
+                },"flight_aircraft_photos": {
+                  Row: {
+                    "flight_id": string,"image": string,"upload_id": string
+                  }
+                  Insert: {
+                    "flight_id": string,"image": string,"upload_id": string
+                  }
+                  Update: {
+                    "flight_id"?: string,"image"?: string,"upload_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "flight_aircraft_photos_flight_id_fkey"
+      columns: ["flight_id"]
+isOneToOne: true
+      referencedRelation: "flights"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"flight_moderation_audit": {
                   Row: {
                     "action": string,"actor_id": string,"created_at": string,"flight_id": string,"id": string,"reason": string
@@ -552,6 +571,9 @@ isOneToOne: false
 "profile_labels_valid":
 { Args: { "labels": (string)[] }; Returns: boolean
                            },
+"publish_flight_with_photo":
+{ Args: { "p_aircraft_description": string,"p_departure_airport": string,"p_departure_at": string,"p_departure_timezone": string,"p_destination_airport": string,"p_notes": string,"p_photo_upload_id": string,"p_pilot_places": number,"p_recipient_ids"?: (string)[],"p_visibility": Database["public"]['Enums']["flight_visibility"] }; Returns: string
+                           },
 "read_invitation_confirmation_transport":
 { Args: { "p_lookup_digest": string,"p_origin": string }; Returns: Json
                            },
@@ -600,8 +622,14 @@ isOneToOne: false
 "save_flight_outcome":
 { Args: { "p_expected_revision": number,"p_flew_together": boolean,"p_request_id": string }; Returns: Json
                            },
+"save_flight_with_photo":
+{ Args: { "p_aircraft_description": string,"p_departure_airport": string,"p_departure_at": string,"p_departure_timezone": string,"p_destination_airport": string,"p_expected_updated_at": string,"p_flight_id": string,"p_notes": string,"p_photo_upload_id"?: string,"p_pilot_places": number }; Returns: Json
+                           },
 "send_conversation_message":
 { Args: { "p_body": string,"p_conversation_id": string,"p_message_id": string }; Returns: Json
+                           },
+"stage_flight_aircraft_photo":
+{ Args: { "p_image": string,"p_owner_id": string }; Returns: string
                            },
 "submit_flight_interest":
 { Args: { "p_flight_id": string,"p_introductory_note"?: string }; Returns: Json

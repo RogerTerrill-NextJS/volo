@@ -1,4 +1,5 @@
 import type {ReactNode} from 'react';
+import Image from 'next/image';
 import Link from '../../../../_components/progress-link';
 import {reportHref} from '../../../../../lib/reports/links';
 import type {DetailFlight} from '../../../../../lib/flights/detail-query';
@@ -28,6 +29,8 @@ export default function FlightDetails({flight,pilot,ownerActions,joinerActions}:
    <div><dt className="text-sm text-zinc-600">Aircraft</dt><dd className="mt-1">{flight.aircraft_description}</dd></div>
    <div><dt className="text-sm text-zinc-600">Joining-pilot capacity</dt><dd className="mt-1">{flight.pilot_places} {flight.pilot_places===1?'place':'places'}, excluding the posting pilot</dd></div>
   </dl>
+  {flight.photoAvailable&&<Image src={`/api/flights/${flight.id}/aircraft-photo`} alt="Aircraft for this flight"
+   width={512} height={512} unoptimized className="h-auto w-full max-w-lg rounded-xl object-contain"/>}
   <section aria-labelledby="flight-notes" className="space-y-2">
    <h2 id="flight-notes" className="text-xl font-semibold">Notes</h2>
    <p className="whitespace-pre-line">{flight.notes||'No notes provided.'}</p>
