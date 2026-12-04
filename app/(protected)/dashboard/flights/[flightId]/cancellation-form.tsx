@@ -15,7 +15,7 @@ export default function CancellationForm({flightId,flightStatus}:{flightId:strin
   {state.message&&<p ref={feedback} tabIndex={-1} role={success?'status':'alert'} className="rounded-lg border border-zinc-300 p-4 focus-visible:outline-2 focus-visible:outline-offset-2">{state.message}</p>}
   {pending&&<p role="status">Cancelling your flight. Please wait.</p>}
   {!success&&<>
-   <p id="cancel-flight-help">Cancellation closes all pending and accepted requests and removes this flight from upcoming flights. Flight and request history are retained. To fly a new plan, post a new flight.</p>
+   <p id="cancel-flight-help">Cancellation closes all pending and accepted requests and removes this flight from the Flight Board. Flight and request history are retained. To fly a new plan, post a new flight.</p>
    <form action={submit} aria-label="Confirm flight cancellation" aria-busy={pending} className="space-y-4" key={state.revision}>
     <fieldset disabled={pending||blocked||flightStatus!=='open'} className="min-w-0 space-y-4">
      <legend className="sr-only">Confirm flight cancellation</legend>

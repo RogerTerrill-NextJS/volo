@@ -19,7 +19,7 @@ export default function AppShell({children,isAdmin=false,documentNavigation=fals
           <NavigationLink href="/dashboard" prefetch={false} className={navigationClass}>
             Dashboard
           </NavigationLink>
-          <NavigationLink href="/dashboard/flights" prefetch={false} className={navigationClass}>Upcoming flights</NavigationLink>
+          <NavigationLink href="/dashboard/flights" prefetch={false} className={navigationClass}>Flight Board</NavigationLink>
           <NavigationLink href="/notifications" prefetch={false} className={navigationClass}>Notifications</NavigationLink>
           <NavigationLink href="/messages" prefetch={false} className={navigationClass}>Messages</NavigationLink>
           <NavigationLink href="/directory" prefetch={false} className={navigationClass}>

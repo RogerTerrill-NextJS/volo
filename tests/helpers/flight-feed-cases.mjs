@@ -137,7 +137,7 @@ export async function verifyUpcomingFlightFeed({stack,app,scenario,accounts,sess
    try{const fallback=await pageRead('member',route);assert.ok(fallback.text.includes('Owned feed C172'),'Disabled posting pilot does not remove permitted flight');assert.ok(fallback.text.includes('Posting pilot information unavailable'),'Disabled posting pilot uses public-profile fallback');assert.ok(!fallback.text.includes('Owned Create Pilot'),'Disabled posting pilot profile stays hidden');}
    finally{await stack.setMembership(accounts.admin.id,{role:'admin',status:'active'});}
    for(const [key,heading] of [['cancelled','Cancelled flight'],['completed','Completed flight'],['past','Past departure']]){
-    const page=await pageRead('member','/dashboard/flights/'+ids[key]);assert.ok(page.text.includes('Owned feed C172'),`${key}: authorized lifecycle detail remains visible`);assert.ok(page.text.includes(heading),`${key}: lifecycle heading rendered`);assert.ok(page.text.includes('no longer upcoming')||page.text.includes('not listed in upcoming flights'),`${key}: lifecycle notice rendered`);
+    const page=await pageRead('member','/dashboard/flights/'+ids[key]);assert.ok(page.text.includes('Owned feed C172'),`${key}: authorized lifecycle detail remains visible`);assert.ok(page.text.includes(heading),`${key}: lifecycle heading rendered`);assert.ok(page.text.includes('no longer upcoming')||page.text.includes('not listed on the Flight Board'),`${key}: lifecycle notice rendered`);
     if(key==='past')assert.ok(!page.text.includes(' · Open'),'An elapsed open record is not presented as an upcoming open flight');
    }
    assert.ok(!notes.text.includes('id="flight-lifecycle"'),'Upcoming open details have no historical notice');
@@ -161,6 +161,9 @@ export async function verifyUpcomingFlightFeed({stack,app,scenario,accounts,sess
    await checked(admin.from('flights').insert(paging));
    const route='/dashboard/flights?departureAirport=ksql&destinationAirport=ksfo&dateFrom='+nextDay+'&dateTo='+nextDay;
    const {text}=await pageRead('member',route);assert.ok(text.includes('20 flights on this page'),'First page reports 20 rendered flights');assert.ok(text.includes('Owned page C172 01'));assert.ok(!text.includes('Owned page C172 21'));
+   assert.match(text,/<h1[^>]*>Flight Board<\/h1>/);
+   assert.match(text,/<title>Flight Board \| Volo<\/title>/);
+   assert.match(text,/<a[^>]*href="\/dashboard\/flights"[^>]*>Flight Board/);
    assert.ok(text.includes('Joining-pilot capacity'));assert.ok(!text.includes('places available'));
    const next=text.match(/href="([^"]+)"[^>]*>Next page/)?.[1]?.replaceAll('&amp;','&');assert.ok(next,'Actual page has a continuation link');
    const url=new URL(next,app.origin);for(const [key,want] of [['departureAirport','KSQL'],['destinationAirport','KSFO'],['dateFrom',nextDay],['dateTo',nextDay]])assert.equal(url.searchParams.get(key),want);
