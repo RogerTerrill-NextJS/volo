@@ -31,7 +31,7 @@ export default async function FlightDetailPage({params,searchParams}:{params:Pro
     <p>We could not load this flight. Please try again.</p>
     <a href={`/dashboard/flights/${encodeURIComponent(flightId)}`} className={linkClass}>Try again</a>
    </section>
-   <Link href="/dashboard/flights" prefetch={false} className={linkClass}>Back to upcoming flights</Link>
+   <Link href="/dashboard/flights" prefetch={false} className={linkClass}>Back to Flight Board</Link>
   </AppShell>;
  }
  let interest:InterestMode='error';let connectionRequestId:string|undefined;let closedConnection=false;
@@ -58,7 +58,7 @@ export default async function FlightDetailPage({params,searchParams}:{params:Pro
  if(moderation?.status==='forbidden')return <AccessState status="forbidden"/>;
  const query=result.flight.isOwn?await searchParams:{};
  return <AppShell isAdmin={access.member.role==='admin'}>
-  <Link href="/dashboard/flights" prefetch={false} className={linkClass}><span aria-hidden="true" className="mr-2">←</span>Back to upcoming flights</Link>
+  <Link href="/dashboard/flights" prefetch={false} className={linkClass}><span aria-hidden="true" className="mr-2">←</span>Back to Flight Board</Link>
   {access.member.role==='admin'&&<Link href="/admin/flights" prefetch={false} className={linkClass}>Review flight moderation</Link>}
   {moderation?.status==='authorized'&&moderation.hidden&&<section aria-labelledby="hidden-flight-notice" className="space-y-2 rounded-xl border border-zinc-300 p-4"><h2 id="hidden-flight-notice" className="text-xl font-semibold">Flight hidden by an administrator</h2><p>This post is no longer available to other pilots. Active requests are closed and further messages cannot be sent. Your retained post and permitted conversation history remain available.</p></section>}
   {moderation?.status==='unavailable'&&<p role="status">Moderation status is temporarily unavailable. Reload this page to check flight status.</p>}

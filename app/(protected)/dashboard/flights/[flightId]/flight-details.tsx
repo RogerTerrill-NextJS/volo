@@ -12,8 +12,8 @@ const linkClass='inline-flex min-h-11 w-fit items-center underline underline-off
 export default function FlightDetails({flight,pilot,ownerActions,joinerActions}:{flight:DetailFlight;pilot:DirectoryProfile|null;ownerActions?:ReactNode;joinerActions?:ReactNode}){
  const departure=formatFeedDeparture(flight.departure_at,flight.departure_timezone);
  const status=flight.status==='open'&&flight.isPast?'Past departure':{open:'Open',cancelled:'Cancelled',completed:'Completed'}[flight.status];
- const notice=flight.status==='cancelled'?{heading:'Cancelled flight',message:'This flight has been cancelled and is not listed in upcoming flights.'}
-  :flight.status==='completed'?{heading:'Completed flight',message:'This flight is marked as completed and is not listed in upcoming flights.'}
+ const notice=flight.status==='cancelled'?{heading:'Cancelled flight',message:'This flight has been cancelled and is not listed on the Flight Board.'}
+  :flight.status==='completed'?{heading:'Completed flight',message:'This flight is marked as completed and is not listed on the Flight Board.'}
   :flight.isPast?{heading:'Past departure',message:'The scheduled departure time has passed. This flight is no longer upcoming.'}:null;
  return <article aria-labelledby="flight-route" className="min-w-0 space-y-8 rounded-2xl border border-zinc-200 bg-white p-5 [overflow-wrap:anywhere] sm:p-8">
   <header className="space-y-3">

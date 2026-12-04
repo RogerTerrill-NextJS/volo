@@ -29,7 +29,7 @@ export default async function ConnectionPage({params}:{params:Promise<{requestId
   if(conversation.status==='unauthenticated')redirect('/login?reason=authentication-required');
   if(conversation.status==='forbidden')return <AccessState status="forbidden"/>;
   return <AppShell isAdmin={access.member.role==='admin'}>
-   <Link href="/dashboard/flights" prefetch={false} className={linkClass}>Back to upcoming flights</Link>
+   <Link href="/dashboard/flights" prefetch={false} className={linkClass}>Back to Flight Board</Link>
    <header className="space-y-3"><h1 className="text-3xl font-semibold tracking-tight">{history.status==='withdrawn'?'Request withdrawn':'Request cancelled'}</h1>
     <p>{hidden?'This flight was hidden by an administrator. Its active requests are closed.':history.status==='withdrawn'?'The joining pilot withdrew this request.':flight?.status==='cancelled'?'This flight has been cancelled.':'This request has been cancelled.'}</p>
     <p>This request is closed. It does not provide an active connection or permission to send messages. Your permitted request history remains available here.</p>
@@ -59,7 +59,7 @@ export default async function ConnectionPage({params}:{params:Promise<{requestId
    <h1 className="text-3xl font-semibold tracking-tight">{result.status==='unavailable'?'Connection temporarily unavailable':'Connection unavailable'}</h1>
    <p>{result.status==='unavailable'?'We could not load this connection. Please try again.':'This accepted connection could not be found or is no longer available to this account.'}</p>
    <form action={`/dashboard/connections/${encodeURIComponent(requestId)}`} method="get"><button className={linkClass}>Check connection status</button></form>
-  </section><Link href="/dashboard/flights" prefetch={false} className={linkClass}>Back to upcoming flights</Link>
+  </section><Link href="/dashboard/flights" prefetch={false} className={linkClass}>Back to Flight Board</Link>
  </AppShell>;
  const {connection,flight,pilot}=result,departure=formatFeedDeparture(flight.departure_at,flight.departure_timezone);
  return <AppShell isAdmin={access.member.role==='admin'}>
