@@ -435,6 +435,9 @@ isOneToOne: false
 "admin_flight_overview":
 { Args: { "p_after_flight_id"?: string }; Returns: Json
                            },
+"admin_get_member_details":
+{ Args: { "p_target_id": string }; Returns: Json
+                           },
 "admin_hide_flight":
 { Args: { "p_flight_id": string,"p_reason": string }; Returns: Json
                            },
