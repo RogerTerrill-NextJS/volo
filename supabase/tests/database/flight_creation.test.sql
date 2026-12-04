@@ -2,8 +2,8 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path=public,extensions;
 select no_plan();
-select has_function('public','create_flight',array['text','text','timestamp with time zone','text','text','integer','text','flight_visibility'],'Guarded creation RPC exists');
-select function_returns('public','create_flight',array['text','text','timestamp with time zone','text','text','integer','text','flight_visibility'],'uuid','Creation returns only a flight UUID');
+select has_function('public','publish_flight_with_photo',array['text','text','timestamp with time zone','text','text','integer','text','flight_visibility','uuid','uuid[]'],'Guarded creation RPC exists');
+select function_returns('public','publish_flight_with_photo',array['text','text','timestamp with time zone','text','text','integer','text','flight_visibility','uuid','uuid[]'],'uuid','Creation returns only a flight UUID');
 insert into auth.users(id,email)
 select ('17600000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'create-'||n||'@example.invalid' from generate_series(1,6) n;
 insert into public.memberships(user_id,role,status,disabled_at,disabled_reason)
@@ -14,14 +14,20 @@ select ('17600000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,
 from generate_series(1,6) n where n<>4;
 insert into public.profiles(user_id,display_name,home_airport,pilot_designation)
 select ('17600000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'Create pilot','KPAO','licensed' from generate_series(1,3) n;
+insert into flight_private.aircraft_photo_uploads(id,owner_id,image)
+ select ('17620000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,
+  ('17600000-0000-4000-8000-'||lpad((case when n=1 then 1 else 2 end)::text,12,'0'))::uuid,
+  decode('524946460000000057454250','hex') from generate_series(1,3) n;
 create function pg_temp.new_flight(overrides jsonb default '{}') returns uuid language plpgsql as $$
 declare v jsonb;
 begin
  v:=jsonb_build_object('departure_airport','KPAO','destination_airport','KPAO',
   'departure_at',(clock_timestamp()+interval '2 days')::text,'departure_timezone','America/Los_Angeles',
   'aircraft_description','Owned C172','pilot_places',2,'notes','','visibility','NETWORK')||overrides;
- return public.create_flight(v->>'departure_airport',v->>'destination_airport',(v->>'departure_at')::timestamptz,
-  v->>'departure_timezone',v->>'aircraft_description',(v->>'pilot_places')::integer,v->>'notes',(v->>'visibility')::public.flight_visibility);
+ return public.publish_flight_with_photo(v->>'departure_airport',v->>'destination_airport',(v->>'departure_at')::timestamptz,
+  v->>'departure_timezone',v->>'aircraft_description',(v->>'pilot_places')::integer,v->>'notes',(v->>'visibility')::public.flight_visibility,
+  case when auth.uid()='17600000-0000-4000-8000-000000000001' then '17620000-0000-4000-8000-000000000001'::uuid
+    when v->>'visibility'='PRIVATE' then '17620000-0000-4000-8000-000000000003'::uuid else '17620000-0000-4000-8000-000000000002'::uuid end);
 end;$$;
 set local role anon;
 select throws_ok($$select pg_temp.new_flight()$$,'42501',null,'Anonymous creation denied');
@@ -52,8 +58,8 @@ select throws_ok($$select pg_temp.new_flight('{"pilot_places":0}')$$,'23514',nul
 select throws_ok($$select pg_temp.new_flight(jsonb_build_object('notes',repeat('N',2001)))$$,'23514',null,'RPC cannot bypass bounded notes');
 select throws_ok($$select pg_temp.new_flight('{"departure_timezone":"PST"}')$$,'23514',null,'RPC cannot bypass named-zone constraint');
 select throws_ok($$select pg_temp.new_flight('{"departure_airport":"kpao"}')$$,'23514',null,'RPC cannot bypass normalized airport constraint');
-select throws_ok($$select public.create_flight(p_departure_airport=>'KPAO',p_destination_airport=>'KPAO',p_departure_at=>now()+interval '2 days',p_departure_timezone=>'UTC',p_aircraft_description=>'C172',p_pilot_places=>1,p_notes=>null,p_visibility=>'NETWORK',p_owner_id=>'17600000-0000-4000-8000-000000000001')$$,'42883',null,'No caller-selected owner signature');
-select throws_ok($$select public.create_flight(p_departure_airport=>'KPAO',p_destination_airport=>'KPAO',p_departure_at=>now()+interval '2 days',p_departure_timezone=>'UTC',p_aircraft_description=>'C172',p_pilot_places=>1,p_notes=>null,p_visibility=>'NETWORK',p_status=>'completed')$$,'42883',null,'No caller-selected status signature');
+select throws_ok($$select public.publish_flight_with_photo(p_photo_upload_id=>null,p_departure_airport=>'KPAO',p_destination_airport=>'KPAO',p_departure_at=>now()+interval '2 days',p_departure_timezone=>'UTC',p_aircraft_description=>'C172',p_pilot_places=>1,p_notes=>null,p_visibility=>'NETWORK',p_owner_id=>'17600000-0000-4000-8000-000000000001')$$,'42883',null,'No caller-selected owner signature');
+select throws_ok($$select public.publish_flight_with_photo(p_photo_upload_id=>null,p_departure_airport=>'KPAO',p_destination_airport=>'KPAO',p_departure_at=>now()+interval '2 days',p_departure_timezone=>'UTC',p_aircraft_description=>'C172',p_pilot_places=>1,p_notes=>null,p_visibility=>'NETWORK',p_status=>'completed')$$,'42883',null,'No caller-selected status signature');
 select throws_ok($$insert into public.flights(departure_airport) values ('KPAO')$$,'42501',null,'Direct table insert remains disabled');
 select is((select count(*)::integer from public.flights where owner_id=auth.uid()),1,'Rejected calls insert no records');
 select lives_ok($$select pg_temp.new_flight('{"visibility":"PRIVATE"}')$$,'Completed member creates PRIVATE flight without widening audience');

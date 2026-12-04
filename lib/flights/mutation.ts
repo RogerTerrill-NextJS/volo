@@ -3,6 +3,8 @@ import type {MutationPolicy} from '../auth/mutation';
 import {flightMutationClient} from './client';
 import {validateFlightWithRecipients,type PostingValidation,type PostingField} from './recipients.ts';
 
+import {aircraftPhotoRequired,aircraftPhotoRejected} from './aircraft-photo-input';
+
 export type FlightCreateResult={code:'created';flightId:string;recipientCount:number}
   |{code:'invalid_input';message:string;fieldErrors:Partial<Record<PostingField,string>>}
   |{code:'forbidden'|'unavailable';message:string};
@@ -18,6 +20,7 @@ export function flightCreatePolicy(requirePrivateRecipients=false):MutationPolic
     authorize(){return true;},
     async effect(_member,input){
       if(!input.ok)return {code:'invalid_input',message:input.message,fieldErrors:input.fieldErrors};
+      if(!input.photoUploadId)return {code:'invalid_input',message:'Check the aircraft photo.',fieldErrors:{aircraft_photo:aircraftPhotoRequired}};
       try{
         const client=await flightMutationClient();
         const value=input.value;
@@ -28,8 +31,13 @@ export function flightCreatePolicy(requirePrivateRecipients=false):MutationPolic
           p_aircraft_description:value.aircraft_description,p_pilot_places:value.pilot_places,
           p_notes:value.notes??'',
         };
-        const result=await (input.recipientIds.length?client.rpc('create_private_flight',{...args,p_recipient_ids:input.recipientIds}):client.rpc('create_flight',{...args,p_visibility:value.visibility})).retry(false);
+        const result=await client.rpc('publish_flight_with_photo',{
+          ...args,p_visibility:value.visibility,p_photo_upload_id:input.photoUploadId,
+          ...(input.recipientIds.length?{p_recipient_ids:input.recipientIds}:{}),
+        }).retry(false);
         if(result.error){
+          if(result.error.code==='22023'&&result.error.message==='Aircraft photo upload required')
+            return {code:'invalid_input',message:'Check the aircraft photo.',fieldErrors:{aircraft_photo:aircraftPhotoRejected}};
           if(result.error.code==='42501')return {code:'forbidden',message:'Access denied.'};
           if(input.recipientIds.length&&result.error.code==='22023'&&result.error.message==='Invalid private selection')return {code:'invalid_input',message:'Check your private recipient selection.',fieldErrors:{recipient_ids:'Some selected pilots are no longer eligible. Review your selection and try again.'}};
           if(['22023','23502','23503','23514','22P02'].includes(result.error.code))return invalid;

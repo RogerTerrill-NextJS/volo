@@ -5,9 +5,13 @@ import type {FlightField} from '../../../../../lib/flights/validation';
 import {validateFlightWithRecipients} from '../../../../../lib/flights/recipients';
 import RecipientPicker,{type SelectedPilot} from './recipient-picker';
 import {validateEditInput} from '../../../../../lib/flights/edit-input';
+import {aircraftPhotoId,aircraftPhotoRequired,aircraftPhotoTypes,validAircraftPhoto} from '../../../../../lib/flights/aircraft-photo-input';
 
 const inputClass='w-full min-w-0 rounded-lg border border-zinc-300 bg-transparent px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2';
 type Feedback={fieldErrors:FlightFormState['fieldErrors'];message:string};
+type PhotoSelection={revision:number;file:File|null;preview:string|null;uploadId:string|null;uploading:boolean;error:string|null};
+const emptyPhoto=(revision:number):PhotoSelection=>({revision,file:null,preview:null,uploadId:null,uploading:false,error:null});
+const photoFormatHelp='Choose a non-animated JPEG, PNG, or WebP image up to 3 MB.';
 
 function VisibilityChoice({visibility,onChange,error}:{visibility:string;onChange:(value:string)=>void;error?:string}){
  return <fieldset id="flight-visibility" tabIndex={-1} aria-invalid={error?true:undefined} aria-describedby={`flight-visibility-help${error?' flight-visibility-error':''}`} className="min-w-0 space-y-3 rounded-xl border border-zinc-200 p-4">
@@ -25,20 +29,54 @@ function VisibilityChoice({visibility,onChange,error}:{visibility:string;onChang
  </fieldset>;
 }
 
-export default function FlightForm({publish,edit}:{publish:(previous:FlightFormState,form:FormData)=>Promise<FlightFormState>;edit?:{flightId:string;initial:FlightFormState;acceptedCount:number;visibility:'NETWORK'|'PRIVATE'}}){
+export default function FlightForm({publish,edit}:{publish:(previous:FlightFormState,form:FormData)=>Promise<FlightFormState>;edit?:{flightId:string;initial:FlightFormState;acceptedCount:number;photoAvailable?:boolean;visibility:'NETWORK'|'PRIVATE'}}){
  const permalink=edit?`/dashboard/flights/${edit.flightId}/edit`:'/dashboard/flights/new';
  const [state,action,pending]=useActionState(publish,edit?.initial??emptyFlightForm,permalink);
  const [audience,setAudience]=useState<{revision:number;visibility:string;selected:SelectedPilot[]}>({revision:state.revision,visibility:state.values.visibility??'',selected:state.recipientIds.map(user_id=>({user_id,display_name:`Selected pilot ${user_id}`,home_airport:''}))});
  // Keep only server-returned IDs after validation, with labels from our existing query results.
  if(audience.revision!==state.revision)setAudience({revision:state.revision,visibility:state.values.visibility??'',selected:state.recipientIds.map(user_id=>audience.selected.find(pilot=>pilot.user_id===user_id)??{user_id,display_name:`Selected pilot ${user_id}`,home_airport:''})});
+ const [photo,setPhoto]=useState<PhotoSelection>(()=>emptyPhoto(state.revision));
+ if(photo.revision!==state.revision)
+  setPhoto({...photo,revision:state.revision,...(state.fieldErrors.aircraft_photo?{uploadId:null,error:state.fieldErrors.aircraft_photo}:{})});
+ useEffect(()=>()=>{if(photo.preview)URL.revokeObjectURL(photo.preview);},[photo.preview]);
+
+ async function uploadPhoto(file:File,preview:string|null){
+  if(!validAircraftPhoto(file)){
+   setPhoto({...emptyPhoto(state.revision),file,error:photoFormatHelp});
+   return;
+  }
+  setPhoto({revision:state.revision,file,preview,uploadId:null,uploading:true,error:null});
+  try{
+   const response=await fetch('/api/flights/aircraft-photo',{method:'POST',body:file,headers:{'Content-Type':file.type},signal:AbortSignal.timeout(25000)});
+   const body=await response.json();
+   const uploadId=aircraftPhotoId(body.uploadId);
+   if(response.ok&&body.code==='uploaded'&&uploadId){
+    setPhoto({revision:state.revision,file,preview,uploadId,uploading:false,error:null});
+    return;
+   }
+   const error=body.code==='invalid_image'||response.status===413?photoFormatHelp
+    :body.code==='upload_limit'?'Too many photos are waiting to be used. Try again in 30 minutes.'
+    :'The photo could not be uploaded. Try again.';
+   setPhoto({revision:state.revision,file,preview,uploadId:null,uploading:false,error});
+  }catch{
+   setPhoto({revision:state.revision,file,preview,uploadId:null,uploading:false,error:'The photo could not be uploaded. Try again.'});
+  }
+ }
  const [local,setLocal]=useState<Feedback|null>(null);
  const feedback=useRef<HTMLDivElement>(null),submitting=useRef(false);
- const errors=local?.fieldErrors??state.fieldErrors,message=local?.message??state.message;
+ const errors={...(local?.fieldErrors??state.fieldErrors)};
+ if(photo.uploadId)delete errors.aircraft_photo;
+ const message=local?.message??state.message;
  const blocked=state.status!=='editing';
  useEffect(()=>{submitting.current=false;if(state.message)feedback.current?.focus();},[state]);
  useEffect(()=>{if(local)feedback.current?.focus();},[local]);
  function submit(event:FormEvent<HTMLFormElement>){
   if(pending||submitting.current||blocked){event.preventDefault();return;}
+  if(!photo.uploadId&&(!edit?.photoAvailable||photo.file)){
+   event.preventDefault();
+   setLocal({fieldErrors:{aircraft_photo:photo.error??(photo.uploading?'Wait for the aircraft photo to finish uploading.':aircraftPhotoRequired)},message:'Check the aircraft photo.'});
+   return;
+  }
   const fields=new FormData(event.currentTarget);
   const raw=Object.fromEntries([...fields].filter(([key])=>!key.startsWith('$ACTION_')));
   const validated=edit?validateEditInput(raw):validateFlightWithRecipients(raw,Date.now(),true);
@@ -60,11 +98,11 @@ export default function FlightForm({publish,edit}:{publish:(previous:FlightFormS
   </div>;
  }
  return <div className="w-full max-w-xl min-w-0 space-y-6">
-  {edit&&<section aria-labelledby="edit-guidance" className="space-y-3 rounded-xl border border-zinc-300 p-4"><h2 id="edit-guidance" className="font-semibold">Allowed changes</h2><p>{edit.acceptedCount>0?`${edit.acceptedCount} accepted pilot${edit.acceptedCount===1?'':'s'}. You can update notes and capacity. Cancel and repost the flight to change airports, departure time, timezone or aircraft.`:'You can update the flight plan, notes and capacity. If a pilot is accepted before you save, material changes will require cancellation and reposting.'}</p><p>Capacity must stay at or above the accepted pilot count. Visibility remains {edit.visibility==='PRIVATE'?'Private':'Network'}; audience and status are unchanged by editing.</p></section>}
+  {edit&&<section aria-labelledby="edit-guidance" className="space-y-3 rounded-xl border border-zinc-300 p-4"><h2 id="edit-guidance" className="font-semibold">Allowed changes</h2><p>{edit.acceptedCount>0?`${edit.acceptedCount} accepted pilot${edit.acceptedCount===1?'':'s'}. You can update notes, capacity or the photo of the listed aircraft. Cancel and repost the flight to change airports, departure time, timezone or aircraft.`:'You can update the flight plan, notes and capacity. If a pilot is accepted before you save, material changes will require cancellation and reposting.'}</p><p>Capacity must stay at or above the accepted pilot count. Visibility remains {edit.visibility==='PRIVATE'?'Private':'Network'}; audience and status are unchanged by editing.</p></section>}
   <div ref={feedback} tabIndex={-1} role={message?(['created','updated'].includes(state.status)&&!local?'status':'alert'):undefined} className="space-y-3 break-words empty:hidden">
    {message&&<p>{message}</p>}
    {Object.keys(errors).length>0&&<ul className="list-disc space-y-2 pl-5">{Object.entries(errors).map(([field,text])=><li key={field}><a href={`#flight-${field}`} className="underline underline-offset-4">{text}</a></li>)}</ul>}
-   {state.status==='created'&&<><p className="text-sm">Flight reference: <span className="break-all">{state.flightId}</span></p><a href={permalink} className="inline-block py-3 underline underline-offset-4">Post another flight</a></>}
+   {state.status==='created'&&<><a href={`/dashboard/flights/${state.flightId}`} className="inline-flex min-h-11 items-center underline underline-offset-4">View published flight</a><p className="text-sm">Flight reference: <span className="break-all">{state.flightId}</span></p><a href={permalink} className="inline-block py-3 underline underline-offset-4">Post another flight</a></>}
    {state.status==='denied'&&<a href="/onboarding" className="inline-block py-3 underline underline-offset-4">Complete your profile</a>}
    {edit&&state.status==='updated'&&<a href={`/dashboard/flights/${edit.flightId}`} className="inline-flex min-h-11 items-center underline">View updated flight</a>}
   </div>
@@ -90,13 +128,43 @@ export default function FlightForm({publish,edit}:{publish:(previous:FlightFormS
      <p id="flight-departure_occurrence-help" className="text-sm text-zinc-600">When clocks move back, a local time can occur twice. If prompted, choose the earlier or later occurrence. Times skipped by a clock change cannot be posted.</p>{error('departure_occurrence')}
     </div>
     {input('aircraft_description','Aircraft','Describe the aircraft. Up to 500 characters.')}
+    <div className="space-y-2">
+     <label htmlFor="flight-aircraft_photo" className="block text-sm font-medium">Aircraft photo{edit?.photoAvailable?'':' (required)'}</label>
+     <p id="flight-aircraft-photo-help" className="text-sm text-zinc-600">{photoFormatHelp}</p>
+     <input type="file" id="flight-aircraft_photo" accept={aircraftPhotoTypes.join(',')} disabled={photo.uploading}
+      aria-describedby={'flight-aircraft-photo-help'+(photo.error||errors.aircraft_photo?' flight-aircraft-photo-error':'')}
+      aria-required={!edit?.photoAvailable} aria-invalid={photo.error||errors.aircraft_photo?true:undefined} className={inputClass}
+      onChange={event=>{
+       const file=event.currentTarget.files?.[0];
+       event.currentTarget.value='';
+       if(!file)return;
+       setLocal(null);
+       void uploadPhoto(file,validAircraftPhoto(file)?URL.createObjectURL(file):null);
+      }}/>
+     {photo.uploadId&&<input type="hidden" name="aircraft_photo" value={photo.uploadId}/>}
+     {(photo.preview||edit?.photoAvailable)&&(
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={photo.preview??`/api/flights/${edit?.flightId}/aircraft-photo`} alt={photo.preview?'Selected aircraft photo':'Current aircraft photo'}
+       className="max-h-72 max-w-full rounded-xl object-contain"/>)}
+     {photo.uploading&&<p role="status">Uploading aircraft photo…</p>}
+     {photo.uploadId&&<p role="status">Aircraft photo uploaded.</p>}
+     {(photo.error||errors.aircraft_photo)&&<p id="flight-aircraft-photo-error" role="alert" className="text-sm text-red-700">{photo.error??errors.aircraft_photo}</p>}
+     {photo.file&&!photo.uploading&&!photo.uploadId&&validAircraftPhoto(photo.file)&&<button type="button" className="min-h-11 underline" onClick={()=>{
+      setLocal(null);
+      if(photo.file)void uploadPhoto(photo.file,photo.preview);
+     }}>Retry upload</button>}
+     {edit?.photoAvailable&&photo.file&&!photo.uploading&&<button type="button" className="min-h-11 underline" onClick={()=>{
+      setLocal(null);setPhoto(emptyPhoto(state.revision));
+     }}>Keep current photo</button>}
+     <noscript>Enable JavaScript to upload an aircraft photo.</noscript>
+    </div>
     {input('pilot_places','Joining-pilot places','Number of available pilot places, excluding you. Enter a whole number greater than zero.','number')}
     <div className="space-y-2">
      <label htmlFor="flight-notes" className="block text-sm font-medium">Notes (optional)</label>
      <textarea id="flight-notes" name="notes" rows={5} defaultValue={state.values.notes??''} aria-invalid={errors.notes?true:undefined} aria-describedby={description('notes')} className={inputClass}/>
      <p id="flight-notes-help" className="text-sm text-zinc-600">Anything else joining pilots should know. Up to 2,000 characters.</p>{error('notes')}
     </div>
-    <button type="submit" disabled={pending||blocked} className="w-full rounded-lg bg-zinc-900 px-4 py-3 font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-60">{edit?(pending?'Saving flight…':'Save changes'):(pending?'Publishing flight…':'Publish flight')}</button>
+    <button type="submit" disabled={pending||blocked||photo.uploading} className="w-full rounded-lg bg-zinc-900 px-4 py-3 font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-60">{edit?(pending?'Saving flight…':'Save changes'):(pending?'Publishing flight…':'Publish flight')}</button>
    </fieldset>
    <p role="status" className="text-sm empty:hidden">{pending?(edit?'Saving your flight. Please wait.':'Publishing your flight. Please wait.'):''}</p>
   </form>}

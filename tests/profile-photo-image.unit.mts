@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
 import sharp from 'sharp';
 import {normalizeProfilePhoto,readProfilePhoto} from '../lib/profiles/photo-image.ts';
 
@@ -39,4 +40,15 @@ test('download bounds actual bytes and cancels a stalled body',async()=>{
  cancelled=false;
  const stalled=new ReadableStream({cancel(){cancelled=true;}});
  const started=Date.now();await assert.rejects(()=>readProfilePhoto(new Response(stalled)));assert.equal(cancelled,true);assert.ok(Date.now()-started<12000);
+});
+
+
+test('opaque aircraft photos fit the attachment limit even with noisy transparency',async()=>{
+ const rgba=randomBytes(512*512*4);
+ const png=await sharp(rgba,{raw:{width:512,height:512,channels:4}}).png().toBuffer();
+ const webp=await normalizeProfilePhoto(png,'image/png',{opaque:true});
+ assert.ok(webp.byteLength<=262144);
+ const metadata=await sharp(webp).metadata();
+ assert.equal(metadata.hasAlpha,false);
+ assert.equal(metadata.width,512);
 });

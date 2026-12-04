@@ -2,7 +2,7 @@ import type {FlightField} from './validation';
 import {parseRecipientIds,type PostingField} from './recipients.ts';
 
 export type FlightFormState={revision:number;status:'editing'|'created'|'updated'|'stale'|'unconfirmed'|'denied';values:Partial<Record<FlightField,string>>;recipientIds:string[];fieldErrors:Partial<Record<PostingField,string>>;message:string|null;flightId?:string;expectedUpdatedAt?:string};
-export type FlightFormResult={code:string;message?:string;fieldErrors?:Partial<Record<FlightField|'recipient_ids',string>>;flightId?:string;recipientCount?:number};
+export type FlightFormResult={code:string;message?:string;fieldErrors?:Partial<Record<PostingField,string>>;flightId?:string;recipientCount?:number};
 export const emptyFlightForm:FlightFormState={revision:0,status:'editing',values:{},recipientIds:[],fieldErrors:{},message:null};
 const limits={departure_airport:8,destination_airport:8,departure_local_date:10,departure_local_time:8,departure_timezone:100,departure_occurrence:7,aircraft_description:500,pilot_places:10,notes:2000} as const;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,6 +23,7 @@ export function flightFormResult(previous:FlightFormState,form:FormData,result:F
  const fieldErrors:FlightFormState['fieldErrors']={};
  if(result.code==='invalid_input')for(const key of [...Object.keys(limits),'visibility'] as FlightField[]){const error=result.fieldErrors?.[key];if(error)fieldErrors[key]=error;}
  if(result.code==='invalid_input'&&result.fieldErrors?.recipient_ids)fieldErrors.recipient_ids=result.fieldErrors.recipient_ids;
+ if(result.code==='invalid_input'&&result.fieldErrors?.aircraft_photo)fieldErrors.aircraft_photo=result.fieldErrors.aircraft_photo;
  const message=result.code==='profile_required'?'Complete your pilot profile before posting a flight.':denied?'Your access could not be verified. Return to the dashboard before posting.':result.code==='too_large'?'Your flight details are too large. Shorten the aircraft description or notes.':'Check the highlighted flight fields.';
  return {revision,status:denied?'denied':'editing',values,recipientIds,fieldErrors,message};
 }
