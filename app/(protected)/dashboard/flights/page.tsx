@@ -1,6 +1,5 @@
 import type {Metadata} from 'next';
 import Link from '../../../_components/progress-link';
-import Form from 'next/form';
 import {redirect} from 'next/navigation';
 import {Suspense} from 'react';
 import {getPageAccess} from '../../../../lib/auth/page-access';
@@ -9,10 +8,10 @@ import {readFlightFeedSearch,flightFeedHref} from '../../../../lib/flights/feed-
 import AppShell from '../../_components/app-shell';
 import AccessState from '../../_components/access-state';
 import FlightCard from './flight-card';
+import FlightFilters from './flight-filters';
 
 export const metadata:Metadata={title:'Flight Board | Volo',robots:{index:false,follow:false}};
 const linkClass='inline-flex min-h-11 items-center rounded-lg px-3 py-2 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4';
-const inputClass='min-h-11 w-full min-w-0 rounded-lg border border-zinc-400 bg-transparent px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-4';
 function FeedLoading(){return <div role="status" aria-live="polite" aria-busy="true" className="space-y-4"><p>Loading Flight Board…</p><div aria-hidden="true" className="grid gap-6 sm:grid-cols-2">{[0,1].map(key=><div key={key} className="h-64 rounded-2xl border border-zinc-200 bg-zinc-50"/>)}</div></div>;}
 async function FlightListing({search}:{search:ReturnType<typeof readFlightFeedSearch>}){
  const result=await listUpcomingFlights(search.input);
@@ -31,13 +30,17 @@ async function FlightListing({search}:{search:ReturnType<typeof readFlightFeedSe
   <a href={flightFeedHref(search.criteria??{},typeof after==='string'&&after.length<=2048?after:undefined)} className={linkClass}>Try again</a>
  </section>;
  }
- const filtered=Object.keys(search.criteria??{}).length>0;
+ const appliedCount=Object.keys(search.criteria??{}).length;
  return <section aria-label="Flight Board results" className="space-y-6">
+  <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+   {appliedCount>0&&<span className="rounded-full bg-sky-100 px-3 py-1 font-medium text-sky-900">{appliedCount} {appliedCount===1?'active filter':'active filters'}</span>}
+   <p className="font-medium">{result.totalMatches} {result.totalMatches===1?'flight':'flights'} {appliedCount>0?(result.totalMatches===1?'matches your filters':'match your filters'):'on the board'}</p>
+  </div>
   {result.rows.length===0?<div className="space-y-3 rounded-2xl border border-zinc-200 p-6">
-   <h2 className="text-xl font-semibold">{after?'No more flights on this page':filtered?'No flights match these filters':'No flights on the board yet'}</h2>
-   <p className="text-zinc-600">{after?'Flights may have changed since this link was created. Return to the first page to browse again.':filtered?'Try different airports or dates, or clear the filters.':'Flights you can see will appear here when they are posted.'}</p>
+   <h2 className="text-xl font-semibold">{after?'No more flights on this page':appliedCount?'No flights match these filters':'No flights on the board yet'}</h2>
+   <p className="text-zinc-600">{after?'Flights may have changed since this link was created. Return to the first page to browse again.':appliedCount?'Try different airports or dates, or clear the filters.':'Flights you can see will appear here when they are posted.'}</p>
   </div>:<>
-   <p className="text-sm text-zinc-600">{result.rows.length} {result.rows.length===1?'flight':'flights'} on this page, earliest departures first</p>
+   <p className="text-sm text-zinc-600">Earliest departures first</p>
    <ul aria-label="Flights on the board" className="grid gap-6 sm:grid-cols-2">{result.rows.map(flight=><FlightCard key={flight.id} flight={flight}/>)}</ul>
   </>}
   {(after||result.nextCursor)&&<nav aria-label="Flight pages" className="flex flex-wrap items-center justify-between gap-3">
@@ -56,22 +59,7 @@ export default async function FlightsPage({searchParams}:{searchParams:Promise<R
    <p className="text-zinc-600">Browse network flights and private flights shared with you. Departure times use each flight’s local timezone.</p>
    <Link href="/dashboard/flights/new" prefetch={false} className={linkClass}>Post a flight</Link>
   </header>
-  <Form action="/dashboard/flights" prefetch={false} className="space-y-4">
-   <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2" aria-describedby="flight-filter-help">
-    <legend className="mb-3 text-lg font-semibold">Filter flights</legend>
-    {([['departureAirport','Departure airport'],['destinationAirport','Destination airport'],['dateFrom','Departure date from'],['dateTo','Departure date through']] as const).map(([field,label])=><div key={field} className="min-w-0 space-y-2">
-     <label htmlFor={`feed-${field}`} className="block text-sm font-medium">{label}</label>
-     <input key={JSON.stringify([search.input,field])} id={`feed-${field}`} name={field} type={field.endsWith('Airport')?'text':'date'} maxLength={field.endsWith('Airport')?32:undefined} autoCapitalize={field.endsWith('Airport')?'characters':undefined} autoComplete="off" defaultValue={search.values[field]} className={`${inputClass} scheme-light`}/>
-    </div>)}
-   </fieldset>
-   <p id="flight-filter-help" className="text-sm text-zinc-600">Match exact airport identifiers and every populated filter. Dates include both endpoints in each flight’s departure timezone.</p>
-   <div className="flex flex-wrap gap-3">
-    <button type="submit" className="min-h-11 rounded-lg bg-zinc-900 px-4 py-2 font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-4">Apply filters</button>
-    {/* A document navigation also clears unapplied drafts on the already-unfiltered URL. */}
-    {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-    <a href="/dashboard/flights" className={linkClass}>Clear filters</a>
-   </div>
-  </Form>
+  <FlightFilters key={JSON.stringify(search.input)} values={search.values} criteria={search.criteria}/>
   <p className="max-w-2xl text-sm text-zinc-600">Cards show the posted joining-pilot capacity. Remaining availability is not shown yet.</p>
   <Suspense key={JSON.stringify(search.input)} fallback={<FeedLoading/>}><FlightListing search={search}/></Suspense>
  </AppShell>;

@@ -37,11 +37,11 @@ export async function verifyUpcomingFlightFeed({stack,app,scenario,accounts,sess
   await scenario('flight_feed_combined_filters_stable_pages_and_local_dates',async()=>{
    const criteria={departureAirport:' kpao ',destinationAirport:' ksql ',dateFrom:day,dateTo:day,pageSize:1};
    const result=[];let after;let pages=0;
-   do{const page=await call('member',{...criteria,...(after?{after}:{})});assert.equal(page.status,'authorized');assert.ok(page.rows.length<=1);result.push(...page.rows.map(r=>r.id));after=page.nextCursor;assert.ok(++pages<20,'Cursor must advance');}while(after);
+   do{const page=await call('member',{...criteria,...(after?{after}:{})});assert.equal(page.status,'authorized');assert.equal(page.totalMatches,5,'Total excludes flights outside the criteria and flights hidden by RLS');assert.ok(page.rows.length<=1);result.push(...page.rows.map(r=>r.id));after=page.nextCursor;assert.ok(++pages<20,'Cursor must advance');}while(after);
    assert.deepEqual(result,ordered(['a','b','c','own','selected']),'Combined filters apply before every page limit');
    const utc=await call('member',{departureAirport:'KPAO',destinationAirport:'KSQL',dateFrom:nextDay,dateTo:nextDay});
    assert.deepEqual(utc.rows.map(r=>r.id),[ids.utc],'Calendar filters use the stored departure-local date, not UTC or viewer date');
-   const empty=await call('member',{departureAirport:'ZZZZ'});assert.deepEqual(empty,{status:'authorized',rows:[],nextCursor:null});
+   const empty=await call('member',{departureAirport:'ZZZZ'});assert.deepEqual(empty,{status:'authorized',rows:[],nextCursor:null,totalMatches:0});
   });
   await scenario('flight_feed_cursors_do_not_retain_visibility_or_membership_grants',async()=>{
    const criteria={departureAirport:'KPAO',destinationAirport:'KSQL',dateFrom:day,dateTo:day,pageSize:1};
@@ -160,21 +160,21 @@ export async function verifyUpcomingFlightFeed({stack,app,scenario,accounts,sess
    }
    await checked(admin.from('flights').insert(paging));
    const route='/dashboard/flights?departureAirport=ksql&destinationAirport=ksfo&dateFrom='+nextDay+'&dateTo='+nextDay;
-   const {text}=await pageRead('member',route);assert.ok(text.includes('20 flights on this page'),'First page reports 20 rendered flights');assert.ok(text.includes('Owned page C172 01'));assert.ok(!text.includes('Owned page C172 21'));
+   const {text}=await pageRead('member',route);assert.ok(text.includes('21 flights match your filters'),'First page reports every match');assert.ok(text.includes('Owned page C172 01'));assert.ok(!text.includes('Owned page C172 21'));
    assert.match(text,/<h1[^>]*>Flight Board<\/h1>/);
    assert.match(text,/<title>Flight Board \| Volo<\/title>/);
    assert.match(text,/<a[^>]*href="\/dashboard\/flights"[^>]*>Flight Board/);
    assert.ok(text.includes('Joining-pilot capacity'));assert.ok(!text.includes('places available'));
    const next=text.match(/href="([^"]+)"[^>]*>Next page/)?.[1]?.replaceAll('&amp;','&');assert.ok(next,'Actual page has a continuation link');
    const url=new URL(next,app.origin);for(const [key,want] of [['departureAirport','KSQL'],['destinationAirport','KSFO'],['dateFrom',nextDay],['dateTo',nextDay]])assert.equal(url.searchParams.get(key),want);
-   const second=await pageRead('member',url.pathname+url.search);assert.ok(second.text.includes('1 flight on this page'));assert.ok(second.text.includes('Owned page C172 21'));assert.ok(!second.text.includes('Owned page C172 01'));assert.ok(second.text.includes('Back to first page'));
+   const second=await pageRead('member',url.pathname+url.search);assert.ok(second.text.includes('21 flights match your filters'));assert.ok(second.text.includes('Owned page C172 21'));assert.ok(!second.text.includes('Owned page C172 01'));assert.ok(second.text.includes('Back to first page'));
    const local=await pageRead('member','/dashboard/flights?dateFrom='+day+'&dateTo='+day);assert.ok(local.text.includes(day+' at 17:30'),'Departure uses local date/time in rendered copy');assert.ok(local.text.includes('America/Los_Angeles'));assert.ok(local.text.includes('UTC-07:00'));assert.ok(!local.text.includes(ids.hidden),'Unrelated PRIVATE flight never enters HTML or serialized payload');
    const rsc=await pageRead('noProfile','/dashboard/flights?dateFrom='+day,{RSC:'1'});assert.ok(!rsc.text.includes(ids.hidden));assert.ok(!rsc.text.includes(ids.selected));
   });
   await scenario('flight_feed_page_access_empty_invalid_and_retry_states',async()=>{
    const anonymous=await pageRead(null,'/dashboard/flights');assert.equal(anonymous.response.status,307);
    const denied=await pageRead('disabled','/dashboard/flights');assert.ok(denied.text.includes('Access denied'));assert.ok(!denied.text.includes('Owned page C172'));
-   const empty=await pageRead('member','/dashboard/flights?departureAirport=ZZZZ');assert.ok(empty.text.includes('No flights match these filters'));assert.ok(empty.text.includes('Clear filters'));
+   const empty=await pageRead('member','/dashboard/flights?departureAirport=ZZZZ');assert.ok(empty.text.includes('No flights match these filters'));assert.ok(empty.text.includes('Clear filters'));assert.ok(empty.text.includes('0 flights match your filters'));assert.ok(empty.text.includes('1 active filter'));
    for(const query of ['departureAirport=KPAO&departureAirport=KSQL','dateFrom=2030-06-31','after=bad'])assert.ok((await pageRead('member','/dashboard/flights?'+query)).text.includes('Check your flight filters or page link'));
    await control('outage');try{
     const failed=await pageRead('member','/dashboard/flights?departureAirport=KSQL');assert.ok(failed.text.includes('Flights temporarily unavailable'));assert.ok(failed.text.includes('Try again'));assert.ok(!failed.text.includes('private-feed-error-canary'));
