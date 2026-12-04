@@ -22,7 +22,7 @@ test('profile Server Actions validate and save only the current active owner', {
     assert.equal(ids.length,2);
     const invoke=async(index=0,account=member,overrides={},headers={})=>{
       const form=new FormData();
-      for(const [key,value] of Object.entries({display_name:' Licensed Pilot ',home_airport:' kpao ',pilot_designation:'licensed',certificates:'Glider\n Private pilot ',ratings:'',aircraft_access:'Club rental',bio:'Hello',...overrides}))form.set(key,value);
+      for(const [key,value] of Object.entries({display_name:' Licensed Pilot ',home_airport:' kpao ',pilot_designation:'licensed',ppl_certificate_number:'001234',certificates:'Glider\n Private pilot ',ratings:'',aircraft_access:'Club rental',bio:'Hello',...overrides}))form.set(key,value);
       const result=await fixture.request('/',account.jar,{method:'POST',body:await encodeReply([null,form]),headers:{Accept:'text/x-component','Next-Action':ids[index],...headers}});
       assert.equal(result.response.status,200,result.body);
       assert.match(result.response.headers.get('cache-control'),/no-store/);
@@ -31,7 +31,7 @@ test('profile Server Actions validate and save only the current active owner', {
     };
     assert.match(await invoke(),/"code":"saved"/);
     assert.deepEqual(backend.rows.get(member.entry.id),{
-      user_id:member.entry.id,display_name:'Licensed Pilot',home_airport:'KPAO',pilot_designation:'licensed',certificates:['Glider','Private pilot'],ratings:[],aircraft_access:'Club rental',flying_interests:null,bio:'Hello',
+      user_id:member.entry.id,display_name:'Licensed Pilot',home_airport:'KPAO',pilot_designation:'licensed',ppl_certificate_number:'001234',certificates:['Glider','Private pilot'],ratings:[],aircraft_access:'Club rental',flying_interests:null,bio:'Hello',
     });
     backend.rows.get(member.entry.id).photo_storage_path='member/photo.jpg';
     assert.match(await invoke(1,member,{bio:'',aircraft_access:''}),/"code":"saved"/);
@@ -55,6 +55,8 @@ test('profile Server Actions validate and save only the current active owner', {
       const before=backend.writes.length,body=await run();
       assert.match(body,new RegExp('"code":"'+code+'"'));assert.equal(backend.writes.length,before);return body;
     };
+    await noWrite(()=>invoke(0,member,{ppl_certificate_number:''}),'invalid_input');
+    await noWrite(()=>invoke(1,member,{ppl_certificate_number:'  '}),'invalid_input');
     await noWrite(()=>invoke(0,member,{pilot_designation:'student'}),'invalid_input');
     await noWrite(()=>invoke(1,member,{pilot_designation:'student'}),'invalid_input');
     await noWrite(()=>invoke(1,member,{pilot_designation:''}),'invalid_input');

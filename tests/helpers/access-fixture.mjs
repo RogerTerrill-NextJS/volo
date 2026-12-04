@@ -73,6 +73,11 @@ export async function startAccessFixture() {
       if(entry.membership==="null-row")data=[null];
       res.end(JSON.stringify(data));return;
     }
+    if(req.method==='POST'&&url.pathname==='/rest/v1/rpc/get_own_ppl_certificate_number'){
+      if(!entry||entry.status!=='active'){failure('denied',req,res);return;}
+      if(failure(profiles.failure,req,res))return;
+      res.end(JSON.stringify(profiles.rows.get(entry.id)?.ppl_certificate_number??null));return;
+    }
     if(req.method==='POST'&&url.pathname==='/rest/v1/rpc/get_network_profile'){
       const payload=JSON.parse(body);
       calls.push({service:'network-profile',subject:entry?.id,method:req.method,payload});

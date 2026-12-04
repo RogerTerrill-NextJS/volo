@@ -1,11 +1,11 @@
-import type {ProfileField,ProfileFieldErrors,ProfileFields} from './validation';
+import type {ProfileField,ProfileFieldErrors,ProfileFormFields} from './validation';
 
 type CredentialField='certificates'|'ratings';
 type ProfileFormValues=Partial<Record<Exclude<ProfileField,CredentialField>,string>>&Partial<Record<CredentialField,string[]>>;
 export type ProfileFormState={revision:number;values:ProfileFormValues;fieldErrors:ProfileFieldErrors;message:string|null;reload:boolean;saved?:boolean};
-const fields=['display_name','home_airport','pilot_designation','certificates','ratings','aircraft_access','flying_interests','bio'] as const;
+const fields=['display_name','home_airport','pilot_designation','ppl_certificate_number','certificates','ratings','aircraft_access','flying_interests','bio'] as const;
 
-export function profileFormValues(profile:ProfileFields):ProfileFormState['values']{
+export function profileFormValues(profile:ProfileFormFields):ProfileFormState['values']{
  return Object.fromEntries(fields.map(field=>[field,profile[field]??'']));
 }
 

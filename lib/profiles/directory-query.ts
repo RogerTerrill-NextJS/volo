@@ -1,6 +1,6 @@
 import 'server-only';
 import type {AccessResult} from '../auth/access.ts';
-import {validateProfile,type ProfileFields} from './validation.ts';
+import {validateProfileDetails,type ProfileFields} from './validation.ts';
 import {normalizeDirectoryCriteria,type DirectoryCriteria} from './directory-search.ts';
 
 export type DirectoryProfile=ProfileFields & {user_id:string;photoAvailable:boolean};
@@ -32,7 +32,7 @@ function project(input:unknown):DirectoryProfile{
  if(typeof row.user_id!=='string'||!uuid.test(row.user_id)||typeof row.photo_available!=='boolean'
   ||!Array.isArray(row.certificates)||!Array.isArray(row.ratings)
   ||!['aircraft_access','flying_interests','bio'].every(key=>row[key]===null||typeof row[key]==='string'))throw unavailable();
- const result=validateProfile({display_name:row.display_name,home_airport:row.home_airport,
+ const result=validateProfileDetails({display_name:row.display_name,home_airport:row.home_airport,
   pilot_designation:row.pilot_designation,certificates:row.certificates,ratings:row.ratings,
   aircraft_access:row.aircraft_access,flying_interests:row.flying_interests,bio:row.bio});
  if(!result.ok)throw unavailable();
