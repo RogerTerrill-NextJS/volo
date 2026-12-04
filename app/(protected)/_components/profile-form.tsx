@@ -62,7 +62,7 @@ export default function ProfileForm({unavailable=false,initial=empty,save,permal
    <label className="flex min-h-11 items-center gap-3"><input type="checkbox" name="pilot_designation" value="licensed" required defaultChecked={state.values.pilot_designation==='licensed'} className="h-5 w-5"/>I am a licensed pilot</label>
    {errors.pilot_designation&&<p id="profile-pilot_designation-error" className="text-sm text-red-700">{errors.pilot_designation}</p>}
   </fieldset>
-  {text('ppl_certificate_number','PPL Certificate Number','Required. Only you can see this number in VOLO.')}
+  {text('ppl_certificate_number','PPL Certificate Number','Required. Visible to you and active VOLO administrators.')}
   <h2 className="text-xl font-semibold">More about your flying (optional)</h2>
   {credentials('certificates','Certificates')}
   {credentials('ratings','Ratings')}

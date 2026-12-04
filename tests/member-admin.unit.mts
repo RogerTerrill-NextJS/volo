@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {parseMemberDisable,memberDisablePolicy} from '../lib/auth/member-admin-mutation.ts';
-import {listAdminMembers,type MemberOverviewPorts} from '../lib/auth/member-admin-query.ts';
+import {getAdminMemberDetails,listAdminMembers,type MemberOverviewPorts} from '../lib/auth/member-admin-query.ts';
 const actor='21300000-0000-4000-8000-000000000001',target='21300000-0000-4000-8000-000000000002',at='2026-10-25T12:00:00.123456+00:00';
 const member={userId:actor,role:'admin' as const},input={targetId:target,reason:'Safety review'};
 const row={userId:target,displayName:'Pilot',role:'member',status:'active',createdAt:at,disabledAt:null,disabledReason:null,disabledReasonTruncated:false};
@@ -41,4 +41,21 @@ test('overview safely projects legacy long or newline reasons without breaking t
   const expected={...existing,disabledReason:reason.slice(0,500),disabledReasonTruncated:reason.length>500};
   assert.deepEqual(await listAdminMembers(undefined,{...ports(),read:async()=>[existing]}),{status:'authorized',rows:[expected],nextCursor:null});
  }
+});
+
+test('only an active admin can read the selected member’s certificate number',async()=>{
+ const detail={userId:target,displayName:'Pilot',pplCertificateNumber:'001234'};
+ const access=ports().access;
+ const read=async(userId:string)=>{assert.equal(userId,target);return {...detail,email:'private-canary'};};
+ assert.deepEqual(await getAdminMemberDetails(target,{access,read}),{status:'authorized',member:detail});
+ for(const denial of [{status:'unauthenticated'},{status:'forbidden'},{status:'authorized',member:{...member,role:'member'}}] as const){
+  assert.deepEqual(await getAdminMemberDetails(target,{access:async()=>denial,read:async()=>assert.fail('No unauthorized read')}),{status:denial.status==='unauthenticated'?'unauthenticated':'forbidden'});
+ }
+ let checks=0;
+ assert.deepEqual(await getAdminMemberDetails(target,{access:async()=>++checks===1?access():{status:'forbidden'},read}),{status:'forbidden'});
+ assert.deepEqual(await getAdminMemberDetails(target,{access,read:async()=>({...detail,userId:actor})}),{status:'unavailable'});
+ assert.deepEqual(await getAdminMemberDetails('invalid',{access,read:async()=>assert.fail('No invalid query')}),{status:'missing'});
+ assert.deepEqual(await getAdminMemberDetails(target,{access,read:async()=>null}),{status:'missing'});
+ assert.deepEqual(await getAdminMemberDetails(target,{access,read:async()=>({...detail,pplCertificateNumber:null})}),
+  {status:'authorized',member:{...detail,pplCertificateNumber:null}});
 });

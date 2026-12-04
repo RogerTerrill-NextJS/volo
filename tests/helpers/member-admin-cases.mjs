@@ -35,6 +35,26 @@ export async function verifyMemberAdmin({stack,app,scenario}){
   });
   const memberPage=async(label='admin',after)=>safe(await app.request('/admin/members'+(after?'?after='+after:''),{session:sessions[label]}));
   const card=(html,id)=>html.match(new RegExp('<article\\b[^>]*id="member-'+id+'"[^>]*>([\\s\\S]*?)</article>'))?.[1]??assert.fail('Owned member card missing');
+  await run('member_admin_certificate_is_private_to_the_selected_record',async()=>{
+   const certificate='001234-TEST',otherCertificate='009876-TEST';
+   await checked(admin.from('profiles').update({ppl_certificate_number:certificate}).eq('user_id',accounts.target.id));
+   await checked(admin.from('profiles').update({ppl_certificate_number:otherCertificate}).eq('user_id',accounts.second.id));
+   const detailPath='/admin/members/'+accounts.target.id;
+   const index=await memberPage();
+   assert.ok(index.includes('href="'+detailPath+'"'));
+   assert.ok(!index.includes(certificate)&&!index.includes(otherCertificate));
+   for(const label of ['admin','peerAdmin']){
+    const detail=await safe(await app.request(detailPath,{session:sessions[label]}));
+    assert.match(detail,/PPL Certificate Number/);
+    assert.ok(detail.includes(certificate)&&!detail.includes(otherCertificate));
+   }
+   for(const label of ['member','disabled']){
+    const denied=await safe(await app.request(detailPath,{session:sessions[label]}));
+    assert.ok(!denied.includes(certificate)&&!denied.includes('PPL Certificate Number'));
+   }
+   const empty=await safe(await app.request('/admin/members/'+accounts.uiNative.id,{session:sessions.admin}));
+   assert.match(empty,/Not provided/);
+  });
   await run('member_admin_page_native_fetched_confirmation_and_safe_controls',async()=>{
    await checked(admin.from('profiles').update({display_name:'<script>Owned member text</script>'}).eq('user_id',accounts.uiNative.id));
    const html=await memberPage();assert.match(html,/Members/);assert.ok(html.includes('href="/admin/members"'));assert.ok(html.includes('&lt;script&gt;Owned member text&lt;/script&gt;'));assert.ok(!html.includes('<script>Owned member text</script>'));
