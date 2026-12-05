@@ -27,3 +27,13 @@ test('feed displays departure-local time and offset for microsecond rows without
  assert.equal(earlier?.localTime,'01:30');assert.equal(later?.localTime,'01:30');assert.notEqual(earlier?.utcOffset,later?.utcOffset);
  assert.equal(formatFeedDeparture('private-canary','UTC'),null);
 });
+
+test('draft filter changes follow the same normalization rules as applied filters',async()=>{
+ const {hasUnappliedFlightFilters}=await import('../lib/flights/feed-criteria.ts');
+ const applied={departureAirport:'KPAO',dateFrom:'2030-06-01'};
+ assert.equal(hasUnappliedFlightFilters({...applied,departureAirport:' kpao ',destinationAirport:' '},applied),false);
+ assert.equal(hasUnappliedFlightFilters({departureAirport:'KPAO'},applied),true);
+ assert.equal(hasUnappliedFlightFilters({...applied,dateTo:'2030-05-31'},applied),true);
+ assert.equal(hasUnappliedFlightFilters({departureAirport:' '},null),false);
+ assert.equal(hasUnappliedFlightFilters({departureAirport:'KSQL'},null),true);
+});
