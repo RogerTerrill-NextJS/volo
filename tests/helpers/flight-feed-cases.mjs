@@ -10,7 +10,9 @@ export async function verifyUpcomingFlightFeed({stack,app,scenario,accounts,sess
  const records=[fixture('a'),fixture('b'),fixture('c',{departure_at:nextDay+'T00:30:00.000002Z'}),fixture('own',{visibility:'PRIVATE',departure_at:nextDay+'T01:00:00Z'}),fixture('selected',{visibility:'PRIVATE',owner_id:accounts.admin.id,departure_at:nextDay+'T02:00:00Z'}),fixture('hidden',{visibility:'PRIVATE',owner_id:accounts.admin.id,notes:'private-feed-canary',departure_at:nextDay+'T03:00:00Z'}),fixture('utc',{departure_timezone:'UTC'}),fixture('local',{destination_airport:'KPAO'}),fixture('cancelled',{status:'cancelled'}),fixture('completed',{status:'completed'}),fixture('past',{departure_at:'2000-01-01T00:00:00Z'})];
  const ordered=keys=>keys.map(key=>records.find(r=>r.id===ids[key])).sort((a,b)=>a.departure_at.localeCompare(b.departure_at)||a.id.localeCompare(b.id)).map(r=>r.id);
  const call=async(label,input={dateFrom:day})=>{
-  const response=await app.request('/api/flight-feed-fixture',{method:'POST',session:sessions[label],headers:{'content-type':'application/json'},body:JSON.stringify(input)});
+  const session=sessions[label];
+  if(session&&session.expiresAt*1000-Date.now()<110000)await session.refresh();
+  const response=await app.request('/api/flight-feed-fixture',{method:'POST',session,headers:{'content-type':'application/json'},body:JSON.stringify(input)});
   assert.equal(response.status,200);
   for(const h of ['cache-control','cdn-cache-control','netlify-cdn-cache-control'])assert.match(response.headers.get(h)??'',/no-store/);
   const text=await response.text();stack.assertNoCredentialLeaks(text);
@@ -261,6 +263,78 @@ export async function verifyUpcomingFlightFeed({stack,app,scenario,accounts,sess
    try{await assertPageVisibility('admin',[],'denied');}
    finally{await stack.setMembership(accounts.admin.id,{role:'admin',status:'active'});}
    await assertPageVisibility('admin',['visibilityNetwork','visibilityOther']);
+  });
+
+  await scenario('flight_board_personal_categories_follow_ownership_requests_and_visibility',async()=>{
+   const labels=['received','sent','joined','invited','unrelated','pastPosted','pastJoined','pastUnrelated'];
+   for(const label of labels)ids[label]=randomUUID();
+   const owned=['received','pastPosted'];
+   await checked(admin.from('flights').insert(labels.map(label=>fixture(label,{
+    owner_id:owned.includes(label)?accounts.member.id:accounts.admin.id,
+    departure_airport:'KSEE',destination_airport:'KMYF',aircraft_description:'My Flights '+label,
+    visibility:label==='invited'?'PRIVATE':'NETWORK',
+   }))));
+   await checked(admin.from('flight_recipients').insert({flight_id:ids.invited,user_id:accounts.member.id}));
+   const requests=['received','sent','joined','pastJoined','unrelated'];
+   try{
+    const thirdPilot=accounts.adminNoProfile.id;
+    await checked(admin.from('profiles').insert({user_id:thirdPilot,display_name:'Owned Third Pilot',home_airport:'KSEE',pilot_designation:'licensed'}));
+    await checked(admin.from('flight_requests').insert([
+     ...requests.map(label=>({
+      flight_id:ids[label],
+      requester_id:label==='received'?accounts.admin.id:label==='unrelated'?thirdPilot:accounts.member.id,
+     })),
+     {flight_id:ids.received,requester_id:thirdPilot},
+    ]));
+    await checked(admin.from('flight_requests').update({status:'accepted'}).in('flight_id',[ids.joined,ids.pastJoined]));
+    await stack.backdateOwnedFlightFixtures([ids.pastPosted,ids.pastJoined,ids.pastUnrelated]);
+    const list=(category,label='member',options={})=>call(label,{category,departureAirport:'KSEE',...options});
+    const checkCategory=async(category,want,label)=>{
+     const result=await list(category,label);
+     assert.equal(result.status,'authorized',category+' is readable');
+     assert.equal(result.totalMatches,want.length,category+' match total');
+     assert.deepEqual(result.rows.map(row=>row.id).sort(),want.map(key=>ids[key]).sort(),category+' membership');
+     return result;
+    };
+    await checkCategory('all',['received','sent','joined','invited','unrelated']);
+    await checkCategory('posted',['received']);
+    await checkCategory('joined',['joined']);
+    await checkCategory('invited',['invited']);
+    const pending=await checkCategory('pending',['received','sent']);
+    assert.deepEqual(Object.fromEntries(pending.rows.map(row=>[row.id,row.pendingDirection])),{
+     [ids.received]:'received',[ids.sent]:'sent',
+    });
+    assert.ok(pending.rows.every(row=>!Object.hasOwn(row,'activity')));
+    await checkCategory('pending',[],'noProfile');
+    await checkCategory('past',['pastPosted','pastJoined']);
+    const firstPast=await list('past','member',{pageSize:1});
+    assert.ok(firstPast.nextCursor);
+    const nextPast=await list('past','member',{pageSize:1,after:firstPast.nextCursor});
+    assert.equal(nextPast.status,'authorized');
+    assert.equal(nextPast.totalMatches,2);
+    assert.equal(nextPast.nextCursor,null);
+    assert.notEqual(firstPast.rows[0].id,nextPast.rows[0].id);
+    assert.deepEqual(await list('posted','member',{after:firstPast.nextCursor}),{status:'invalid'});
+    const {text}=await pageRead('member','/dashboard/flights?category=pending&departureAirport=KSEE');
+    const card=id=>text.match(new RegExp('<article[^>]*aria-labelledby="flight-'+id+'"[^>]*>([\\s\\S]*?)</article>'))?.[1];
+    assert.match(card(ids.sent)??'',/>Sent</);
+    assert.match(card(ids.received)??'',/>Received</);
+    assert.ok(!card(ids.unrelated));
+    assert.ok(text.includes('category=joined&amp;departureAirport=KSEE'));
+    assert.match(text,/<input[^>]*name="category"[^>]*value="pending"/);
+    const pastPage=await pageRead('member','/dashboard/flights?category=past&departureAirport=KSEE');
+    assert.ok(pastPage.text.includes('Most recent departures first'));
+    assert.ok(!pastPage.text.includes('Visible to all active Volo members.'));
+    const empty=await pageRead('noProfile','/dashboard/flights?category=pending');
+    assert.ok(empty.text.includes('You have no pending requests'));
+    await checked(admin.from('flight_recipients').delete().eq('flight_id',ids.invited).eq('user_id',accounts.member.id));
+    await checkCategory('invited',[]);
+    await stack.setMembership(accounts.member.id,{role:'member',status:'disabled'});
+    try{assert.deepEqual(await list('posted'),{status:'forbidden'});}
+    finally{await stack.setMembership(accounts.member.id,{role:'member',status:'active'});}
+   }finally{
+    await checked(admin.from('flight_requests').delete().in('flight_id',requests.map(label=>ids[label])));
+   }
   });
 
  }finally{

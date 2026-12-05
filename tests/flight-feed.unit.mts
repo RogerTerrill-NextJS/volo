@@ -78,3 +78,21 @@ test('feed rejects missing or contradictory match totals',async()=>{
  }
  assert.deepEqual(await listUpcomingFlights({}, {...ports(),readPage:async()=>({rows:[],totalMatches:5})}),{status:'unavailable'});
 });
+
+test('personal flight categories are viewer-bound and cursors cannot cross categories',async()=>{
+ const own={...row(1),owner_id:access.member.userId};
+ const second={...row(2),owner_id:access.member.userId};
+ const first=await listUpcomingFlights({category:'posted',pageSize:1},ports([own,second]));
+ assert.equal(first.status,'authorized');
+ if(first.status!=='authorized')return;
+ assert.ok(first.nextCursor);
+ assert.deepEqual(await listUpcomingFlights({category:'joined',after:first.nextCursor},ports()),{status:'invalid'});
+ assert.deepEqual(await listUpcomingFlights({category:['posted','past']},ports()),{status:'invalid'});
+ assert.deepEqual(await listUpcomingFlights({category:'posted'},ports([row()])),{status:'unavailable'});
+ const pending=await listUpcomingFlights({category:'pending'},ports([
+  {...own,activity:[{status:'pending'}]},
+  {...row(2),activity:[{status:'pending'}]},
+ ]));
+ assert.equal(pending.status,'authorized');
+ if(pending.status==='authorized')assert.deepEqual(pending.rows.map(r=>r.pendingDirection),['received','sent']);
+});
