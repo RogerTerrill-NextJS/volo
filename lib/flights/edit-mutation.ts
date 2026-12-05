@@ -19,8 +19,9 @@ export function flightEditPolicy(ports:EditPorts=createPorts()):MutationPolicy<E
    if(!row||typeof row!=='object'||!('id' in row)||row.id!==input.flightId||!('owner_id' in row)||row.owner_id!==member.userId)return {code:'forbidden'};
    if(!('departure_at' in row)||!('departure_timezone' in row))return {code:'unavailable'};
    const original=normalizeEditInstant(row.departure_at);if(!original)return {code:'unavailable'};
-   // The form edits seconds; preserve an unchanged stored microsecond instant.
-   const unchanged=row.departure_timezone===input.value.departure_timezone&&original.slice(0,19)===input.value.departure_at.slice(0,19);
+   // Keep the exact stored instant when the submitted time matches at its stated precision.
+   const precision=parsed.minutePrecision?16:19;
+   const unchanged=row.departure_timezone===input.value.departure_timezone&&original.slice(0,precision)===input.value.departure_at.slice(0,precision);
    const bound={...input,value:{...input.value,...(unchanged?{departure_at:original}:{})}};
    const {data,error}=await ports.edit(bound);
    if(error?.code==='22023'&&error.message==='Aircraft photo upload required')return {code:'invalid_input',fieldErrors:{aircraft_photo:input.photoUploadId?aircraftPhotoRejected:aircraftPhotoRequired}};
