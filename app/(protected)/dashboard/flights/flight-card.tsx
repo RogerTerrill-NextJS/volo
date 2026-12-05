@@ -1,9 +1,9 @@
 import Link from '../../../_components/progress-link';
 import type {FeedFlight} from '../../../../lib/flights/feed-query';
-import {formatFeedDeparture} from '../../../../lib/flights/feed-view';
+import {formatFlightBoardDeparture} from '../../../../lib/flights/feed-view';
 
 export default function FlightCard({flight,showAudience}:{flight:FeedFlight;showAudience:boolean}){
- const departure=formatFeedDeparture(flight.departure_at,flight.departure_timezone);
+ const departure=formatFlightBoardDeparture(flight.departure_at,flight.departure_timezone);
  return <li className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
   <article aria-labelledby={`flight-${flight.id}`} className="space-y-5 [overflow-wrap:anywhere]">
    <header className="space-y-3">
@@ -14,7 +14,18 @@ export default function FlightCard({flight,showAudience}:{flight:FeedFlight;show
     <h2 id={`flight-${flight.id}`} className="text-xl font-semibold tracking-tight"><Link href={`/dashboard/flights/${flight.id}`} prefetch={false} className="inline-flex min-h-11 flex-wrap items-center underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4"><span className="sr-only">From </span>{flight.departure_airport}<span aria-hidden="true"> → </span><span className="sr-only"> to </span>{flight.destination_airport}</Link></h2>
    </header>
    <dl className="space-y-4">
-    <div><dt className="text-sm text-zinc-600">Departure local time</dt><dd className="mt-1 font-medium">{departure?<time dateTime={flight.departure_at}>{departure.localDate} at {departure.localTime}<span className="mt-1 block text-sm font-normal">{departure.timeZone} ({departure.utcOffset})</span></time>:<span>Departure time unavailable</span>}</dd></div>
+    <div className="rounded-lg bg-sky-50 px-4 py-3 text-sky-950">
+     <dt className="text-sm font-medium">Local departure</dt>
+     <dd className="mt-1">
+      {departure?<time dateTime={flight.departure_at} className="block">
+       <span className="block text-sm font-semibold uppercase tracking-wide">{departure.date}</span>{' '}
+       <span className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className="text-xl font-semibold tabular-nums">{departure.time}</span>{' '}
+        <span className="text-sm">{departure.zone}</span>
+       </span>
+      </time>:<span>Departure time unavailable</span>}
+     </dd>
+    </div>
     <div><dt className="text-sm text-zinc-600">Aircraft</dt><dd className="mt-1">{flight.aircraft_description}</dd></div>
     <div><dt className="text-sm text-zinc-600">Joining-pilot capacity</dt><dd className="mt-1">{flight.pilot_places} {flight.pilot_places===1?'place':'places'}, excluding the posting pilot</dd></div>
    </dl>

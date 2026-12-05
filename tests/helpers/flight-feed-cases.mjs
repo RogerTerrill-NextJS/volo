@@ -170,7 +170,13 @@ export async function verifyUpcomingFlightFeed({stack,app,scenario,accounts,sess
    const next=text.match(/href="([^"]+)"[^>]*>Next page/)?.[1]?.replaceAll('&amp;','&');assert.ok(next,'Actual page has a continuation link');
    const url=new URL(next,app.origin);for(const [key,want] of [['departureAirport','KSQL'],['destinationAirport','KSFO'],['dateFrom',nextDay],['dateTo',nextDay]])assert.equal(url.searchParams.get(key),want);
    const second=await pageRead('member',url.pathname+url.search);assert.ok(second.text.includes('21 flights match your filters'));assert.ok(second.text.includes('Owned page C172 21'));assert.ok(!second.text.includes('Owned page C172 01'));assert.ok(second.text.includes('Back to first page'));
-   const local=await pageRead('member','/dashboard/flights?dateFrom='+day+'&dateTo='+day);assert.ok(local.text.includes(day+' at 17:30'),'Departure uses local date/time in rendered copy');assert.ok(local.text.includes('America/Los_Angeles'));assert.ok(local.text.includes('UTC-07:00'));assert.ok(!local.text.includes(ids.hidden),'Unrelated PRIVATE flight never enters HTML or serialized payload');
+   const local=await pageRead('member','/dashboard/flights?dateFrom='+day+'&dateTo='+day);
+   const localDate=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric',year:'numeric'}).format(new Date(day+'T00:00:00Z'));
+   assert.ok(local.text.includes(localDate),'The card uses the departure local date even when UTC falls on the next day');
+   assert.ok(local.text.includes('5:30 PM'));
+   assert.ok(local.text.includes('PDT (UTC-07:00)'));
+   assert.match(local.text,new RegExp('<time[^>]*dateTime="'+nextDay+'T00:30:00\\.000001Z"','i'),'The time element keeps the stored instant');
+   assert.ok(!local.text.includes(ids.hidden),'Unrelated PRIVATE flight never enters HTML or serialized payload');
    const rsc=await pageRead('noProfile','/dashboard/flights?dateFrom='+day,{RSC:'1'});assert.ok(!rsc.text.includes(ids.hidden));assert.ok(!rsc.text.includes(ids.selected));
   });
   await scenario('flight_feed_page_access_empty_invalid_and_retry_states',async()=>{
