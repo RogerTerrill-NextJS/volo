@@ -528,6 +528,11 @@ isOneToOne: false
 "edit_flight":
 { Args: { "p_aircraft_description": string,"p_departure_airport": string,"p_departure_at": string,"p_departure_timezone": string,"p_destination_airport": string,"p_expected_updated_at": string,"p_flight_id": string,"p_notes": string,"p_pilot_places": number }; Returns: Json
                            },
+"get_flight_board_availability":
+{ Args: { "p_flight_ids": (string)[] }; Returns: {
+              "flight_id": string,"remaining_places": number
+            }[]
+                           },
 "get_flight_connection":
 { Args: { "p_request_id": string }; Returns: Json
                            },

@@ -2,7 +2,7 @@ import Link from '../../../_components/progress-link';
 import type {FeedFlight} from '../../../../lib/flights/feed-query';
 import {formatFlightBoardDeparture} from '../../../../lib/flights/feed-view';
 
-export default function FlightCard({flight,showAudience}:{flight:FeedFlight;showAudience:boolean}){
+export default function FlightCard({flight,past}:{flight:FeedFlight;past:boolean}){
  const departure=formatFlightBoardDeparture(flight.departure_at,flight.departure_timezone);
  return <li className="min-w-0 rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
   <article aria-labelledby={`flight-${flight.id}`} className="space-y-5 [overflow-wrap:anywhere]">
@@ -27,9 +27,17 @@ export default function FlightCard({flight,showAudience}:{flight:FeedFlight;show
      </dd>
     </div>
     <div><dt className="text-sm text-zinc-600">Aircraft</dt><dd className="mt-1">{flight.aircraft_description}</dd></div>
-    <div><dt className="text-sm text-zinc-600">Joining-pilot capacity</dt><dd className="mt-1">{flight.pilot_places} {flight.pilot_places===1?'place':'places'}, excluding the posting pilot</dd></div>
+    <div>
+     <dt className="text-sm text-zinc-600">{past?'Joining-pilot capacity':'Joining-pilot availability'}</dt>
+     <dd className="mt-1 font-medium" aria-live={past?undefined:'polite'}>
+      {past?`${flight.pilot_places} ${flight.pilot_places===1?'place':'places'}, excluding the posting pilot`
+       :flight.remainingPlaces===undefined?'Availability unavailable'
+       :flight.remainingPlaces===0?'Full'
+       :`${flight.remainingPlaces} ${flight.remainingPlaces===1?'space':'spaces'} available`}
+     </dd>
+    </div>
    </dl>
-   {showAudience&&<p className="text-sm text-zinc-600">{flight.visibility==='PRIVATE'?'Visible to the posting pilot and selected pilots.':'Visible to all active Volo members.'}</p>}
+   {!past&&<p className="text-sm text-zinc-600">{flight.visibility==='PRIVATE'?'Visible to the posting pilot and selected pilots.':'Visible to all active Volo members.'}</p>}
   </article>
  </li>;
 }

@@ -10,6 +10,7 @@ import AppShell from '../../_components/app-shell';
 import AccessState from '../../_components/access-state';
 import FlightCard from './flight-card';
 import FlightFilters from './flight-filters';
+import LiveAvailability from './live-availability';
 
 export const metadata:Metadata={title:'Flight Board | Volo',robots:{index:false,follow:false}};
 const linkClass='inline-flex min-h-11 items-center rounded-lg px-3 py-2 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4';
@@ -52,7 +53,7 @@ async function FlightListing({search}:{search:ReturnType<typeof readFlightFeedSe
    {(after||appliedCount>0||category==='all')&&<p className="text-zinc-600">{after?'Flights may have changed since this link was created. Return to the first page to browse again.':appliedCount?'Try different airports or dates, or clear the filters.':'Flights you can see will appear here when they are posted.'}</p>}
   </div>:<>
    <p className="text-sm text-zinc-600">{category==='past'?'Most recent departures first':'Earliest departures first'}</p>
-   <ul aria-label="Flights on the board" className="grid gap-6 sm:grid-cols-2">{result.rows.map(flight=><FlightCard key={flight.id} flight={flight} showAudience={category!=='past'}/>)}</ul>
+   <ul aria-label="Flights on the board" className="grid gap-6 sm:grid-cols-2">{result.rows.map(flight=><FlightCard key={flight.id} flight={flight} past={category==='past'}/>)}</ul>
   </>}
   {(after||result.nextCursor)&&<nav aria-label="Flight pages" className="flex flex-wrap items-center justify-between gap-3">
    {after&&<Link href={firstPage} prefetch={false} className={linkClass}>Back to first page</Link>}
@@ -81,7 +82,7 @@ export default async function FlightsPage({searchParams}:{searchParams:Promise<R
   </nav>
   {category==='pending'&&<p className="max-w-2xl text-sm text-zinc-700"><strong>Sent</strong> requests are waiting for the posting pilot. <strong>Received</strong> requests are waiting for you.</p>}
   <FlightFilters category={category} clearHref={flightFeedHref({},undefined,category)} key={`filters:${searchKey}`} values={search.values} criteria={search.criteria}/>
-  <p className="max-w-2xl text-sm text-zinc-600">Cards show the posted joining-pilot capacity. Remaining availability is not shown yet.</p>
+  {category!=='past'&&<LiveAvailability viewerId={access.member.userId}/>}
   <Suspense key={`results:${searchKey}`} fallback={<FeedLoading/>}><FlightListing search={search}/></Suspense>
  </AppShell>;
 }

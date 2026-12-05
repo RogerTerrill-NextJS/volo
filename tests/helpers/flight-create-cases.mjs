@@ -199,7 +199,7 @@ export async function verifyFlightCreation({stack,app,scenario,feedOnly=false}){
     });
     await verifyRecipientSelection({stack,app,scenario,accounts,sessions,clients,admin,fields});
     }
-    await verifyUpcomingFlightFeed({stack,app,scenario,accounts,sessions,admin});
+    await verifyUpcomingFlightFeed({stack,app,scenario,accounts,sessions,clients,admin});
   }finally{
     const ownedFlights=await rows();
     if(ownedFlights.length)await checked(admin.from('flight_recipients').delete().in('flight_id',ownedFlights.map(row=>row.id)));
