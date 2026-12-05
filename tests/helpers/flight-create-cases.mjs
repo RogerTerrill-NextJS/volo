@@ -272,7 +272,11 @@ export async function verifyFlightCreation({stack,app,scenario,feedOnly=false}){
     await verifyUpcomingFlightFeed({stack,app,scenario,accounts,sessions,clients,admin});
   }finally{
     const ownedFlights=await rows();
-    if(ownedFlights.length)await checked(admin.from('flight_recipients').delete().in('flight_id',ownedFlights.map(row=>row.id)));
+    if(ownedFlights.length){
+      const ownedFlightIds=ownedFlights.map(row=>row.id);
+      await checked(admin.from('flight_requests').delete().in('flight_id',ownedFlightIds));
+      await checked(admin.from('flight_recipients').delete().in('flight_id',ownedFlightIds));
+    }
     await checked(admin.from('flights').delete().in('owner_id',Object.values(accounts).map(a=>a.id)));
     for(const account of Object.values(accounts))await stack.removeOwnedProfile(account.id);
     for(const client of Object.values(clients))await client.auth.stopAutoRefresh();
