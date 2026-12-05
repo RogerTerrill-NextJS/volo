@@ -1,6 +1,7 @@
 import Link from '../../../_components/progress-link';
 import type {FeedFlight} from '../../../../lib/flights/feed-query';
 import {formatFlightBoardDeparture} from '../../../../lib/flights/feed-view';
+import FlightAircraft from './flight-aircraft';
 
 export default function FlightCard({flight,past}:{flight:FeedFlight;past:boolean}){
  const departure=formatFlightBoardDeparture(flight.departure_at,flight.departure_timezone);
@@ -26,7 +27,7 @@ export default function FlightCard({flight,past}:{flight:FeedFlight;past:boolean
       </time>:<span>Departure time unavailable</span>}
      </dd>
     </div>
-    <div><dt className="text-sm text-zinc-600">Aircraft</dt><dd className="mt-1">{flight.aircraft_description}</dd></div>
+    <FlightAircraft flight={flight}/>
     <div>
      <dt className="text-sm text-zinc-600">{past?'Joining-pilot capacity':'Joining-pilot availability'}</dt>
      <dd className="mt-1 font-medium" aria-live={past?undefined:'polite'}>

@@ -1,11 +1,11 @@
 import type {ReactNode} from 'react';
-import Image from 'next/image';
 import Link from '../../../../_components/progress-link';
 import {reportHref} from '../../../../../lib/reports/links';
 import type {DetailFlight} from '../../../../../lib/flights/detail-query';
 import type {DirectoryProfile} from '../../../../../lib/profiles/directory-query';
 import {formatFeedDeparture} from '../../../../../lib/flights/feed-view';
 import ProfilePhoto from '../../../_components/profile-photo';
+import FlightAircraft from '../flight-aircraft';
 const linkClass='inline-flex min-h-11 w-fit items-center underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4';
 
 /** The page supplies independently authorized owner and joining-pilot controls. */
@@ -26,11 +26,9 @@ export default function FlightDetails({flight,pilot,ownerActions,joinerActions}:
   </section>}
   <dl className="grid gap-6 sm:grid-cols-2">
    <div><dt className="text-sm text-zinc-600">Departure local time</dt><dd className="mt-1 font-medium">{departure?<time dateTime={flight.departure_at}>{departure.localDate} at {departure.localTime}<span className="mt-1 block text-sm font-normal">{departure.timeZone} ({departure.utcOffset})</span></time>:'Departure time unavailable'}</dd></div>
-   <div><dt className="text-sm text-zinc-600">Aircraft</dt><dd className="mt-1">{flight.aircraft_description}</dd></div>
+   <FlightAircraft flight={flight}/>
    <div><dt className="text-sm text-zinc-600">Joining-pilot capacity</dt><dd className="mt-1">{flight.pilot_places} {flight.pilot_places===1?'place':'places'}, excluding the posting pilot</dd></div>
   </dl>
-  {flight.photoAvailable&&<Image src={`/api/flights/${flight.id}/aircraft-photo`} alt="Aircraft for this flight"
-   width={512} height={512} unoptimized className="h-auto w-full max-w-lg rounded-xl object-contain"/>}
   <section aria-labelledby="flight-notes" className="space-y-2">
    <h2 id="flight-notes" className="text-xl font-semibold">Notes</h2>
    <p className="whitespace-pre-line">{flight.notes||'No notes provided.'}</p>

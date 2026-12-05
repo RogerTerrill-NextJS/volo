@@ -4,8 +4,9 @@ import type {DirectoryProfile,NetworkProfileResult} from '../profiles/directory-
 import type {FeedFlight} from './feed-query.ts';
 import {formatFeedDeparture} from './feed-view.ts';
 import {normalizeAirportIdentifier} from '../validation/airport.ts';
+import {hasAircraftPhoto} from './aircraft-photo-availability.ts';
 
-export type DetailFlight=FeedFlight & {isPast:boolean;notes:string|null;photoAvailable?:boolean;status:'open'|'cancelled'|'completed'};
+export type DetailFlight=FeedFlight & {isPast:boolean;notes:string|null;status:'open'|'cancelled'|'completed'};
 export type FlightDetailPorts={now:()=>number;access:()=>Promise<AccessResult>;readRow:(id:string)=>Promise<unknown>;readPilot:(id:string)=>Promise<NetworkProfileResult>};
 export type FlightDetailResult={status:'authorized';flight:DetailFlight;pilot:DirectoryProfile|null}|{status:'unauthenticated'|'forbidden'|'unavailable'|'missing'};
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -29,8 +30,7 @@ export function projectFlightDetail(input:unknown,target:string):Omit<DetailFlig
  const instant=`${match[1]}.${(match[2]??'').padEnd(6,'0')}Z`;
  const departure=formatFeedDeparture(instant,row.departure_timezone);
  if(!departure||departure.localDate!==row.departure_local_date)throw unavailable();
- const attachment=row.flight_aircraft_photos;
- const photoAvailable=Boolean(attachment&&typeof attachment==='object'&&'flight_id' in attachment&&attachment.flight_id===target);
+ const photoAvailable=hasAircraftPhoto(row.flight_aircraft_photos,target);
  return {id:target,owner_id:row.owner_id.toLowerCase(),departure_airport:row.departure_airport,destination_airport:row.destination_airport,departure_at:instant,departure_timezone:row.departure_timezone,departure_local_date:row.departure_local_date,aircraft_description:row.aircraft_description,pilot_places:row.pilot_places,visibility:row.visibility,status:row.status,notes:row.notes,...(photoAvailable?{photoAvailable:true}:{})};
 }
 

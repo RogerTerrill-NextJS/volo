@@ -44,6 +44,17 @@ test('feed projects only card fields without recipient lists, notes, private acc
  assert.deepEqual(result.rows,[{id:id(1),owner_id:id(90),departure_airport:'KPAO',destination_airport:'KSQL',departure_at:'2030-06-01T18:00:00.000001Z',departure_timezone:'America/Los_Angeles',departure_local_date:'2030-06-01',aircraft_description:'C172',pilot_places:2,visibility:'NETWORK',isOwn:false}]);
  assert.ok(!JSON.stringify(result).includes('private-canary'));
 });
+test('feed exposes a matching aircraft photo as availability only',async()=>{
+ const result=await listUpcomingFlights({},ports([
+  {...row(1),flight_aircraft_photos:{flight_id:id(1),image:'private-canary'}},
+  {...row(2),flight_aircraft_photos:{flight_id:id(1)}},
+  {...row(3),flight_aircraft_photos:null},
+ ]));
+ assert.equal(result.status,'authorized');
+ if(result.status!=='authorized')return;
+ assert.deepEqual(result.rows.map(flight=>flight.photoAvailable),[true,undefined,undefined]);
+ assert.doesNotMatch(JSON.stringify(result),/private-canary|flight_aircraft_photos/);
+});
 test('feed fails closed on corrupt rows, past/terminal data, invalid ordering and broken filters',async()=>{
  for(const rows of [null,[null],[{...row(),departure_airport:null}],[{...row(),visibility:{toString:()=> 'NETWORK'}}],[{...row(),status:'cancelled'}],[{...row(),status:'completed'}],[row(1,'2030-05-31T18:00:00Z')],[row(1,'2030-06-01T00:00:00Z')],[{...row(),pilot_places:0}],[{...row(),departure_timezone:'Not/AZone'}],[{...row(),departure_local_date:'2030-06-02'}],[row(2),row(1)],[row(1),row(1)],[row(2,'2030-06-01T18:00:00.000002Z'),row(1)],Array.from({length:22},(_,i)=>row(i+1))])assert.deepEqual(await listUpcomingFlights({},ports(rows)),{status:'unavailable'});
  assert.deepEqual(await listUpcomingFlights({departureAirport:'KSFO'},ports([row()])),{status:'unavailable'});

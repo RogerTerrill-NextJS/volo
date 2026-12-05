@@ -7,6 +7,7 @@ import RecipientPicker,{type SelectedPilot} from './recipient-picker';
 import {validateEditInput} from '../../../../../lib/flights/edit-input';
 import {openDepartureTimePicker} from '../../../../../lib/flights/time-picker';
 import {aircraftPhotoId,aircraftPhotoRequired,aircraftPhotoTypes,validAircraftPhoto} from '../../../../../lib/flights/aircraft-photo-input';
+import AircraftPhoto from '../aircraft-photo';
 
 const inputClass='w-full min-w-0 rounded-lg border border-zinc-300 bg-transparent px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2';
 type Feedback={fieldErrors:FlightFormState['fieldErrors'];message:string};
@@ -95,7 +96,7 @@ export default function FlightForm({publish,edit}:{publish:(previous:FlightFormS
    <input ref={type==='time'?departureTime:undefined} id={`flight-${field}`} name={field} type={type} required readOnly={readOnly} defaultValue={type==='time'?value.slice(0,5):value} autoComplete="off"
     autoCapitalize={field.endsWith('airport')?'characters':'off'} step={type==='time'?'60':type==='number'?'1':undefined} min={type==='number'?'1':undefined} max={type==='number'?'2147483647':undefined}
     inputMode={type==='number'?'numeric':undefined} list={field==='departure_timezone'?'flight-timezones':undefined}
-    placeholder={field==='departure_timezone'?'America/Los_Angeles':field.endsWith('airport')?'KPAO':undefined}
+    placeholder={field==='departure_timezone'?'America/Los_Angeles':field.endsWith('airport')?'KPAO':field==='aircraft_description'?'1972 Cessna 172L':undefined}
     aria-invalid={errors[field]?true:undefined} aria-describedby={description(field)} className={inputClass}/>
    {type==='time'&&!readOnly&&<button type="button" aria-controls="flight-departure_local_time"
     onClick={()=>openDepartureTimePicker(departureTime.current)}
@@ -133,7 +134,8 @@ export default function FlightForm({publish,edit}:{publish:(previous:FlightFormS
      </select>
      <p id="flight-departure_occurrence-help" className="text-sm text-zinc-600">When clocks move back, a local time can occur twice. If prompted, choose the earlier or later occurrence. Times skipped by a clock change cannot be posted.</p>{error('departure_occurrence')}
     </div>
-    {input('aircraft_description','Aircraft','Describe the aircraft. Up to 500 characters.')}
+    <div className="grid min-w-0 gap-6 sm:grid-cols-2">
+    {input('aircraft_description','Aircraft','Enter the year, manufacturer, and model when known, in that order. Up to 500 characters.')}
     <div className="space-y-2">
      <label htmlFor="flight-aircraft_photo" className="block text-sm font-medium">Aircraft photo{edit?.photoAvailable?'':' (required)'}</label>
      <p id="flight-aircraft-photo-help" className="text-sm text-zinc-600">{photoFormatHelp}</p>
@@ -149,9 +151,8 @@ export default function FlightForm({publish,edit}:{publish:(previous:FlightFormS
       }}/>
      {photo.uploadId&&<input type="hidden" name="aircraft_photo" value={photo.uploadId}/>}
      {(photo.preview||edit?.photoAvailable)&&(
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={photo.preview??`/api/flights/${edit?.flightId}/aircraft-photo`} alt={photo.preview?'Selected aircraft photo':'Current aircraft photo'}
-       className="max-h-72 max-w-full rounded-xl object-contain"/>)}
+      <AircraftPhoto src={photo.preview??`/api/flights/${edit?.flightId}/aircraft-photo`} alt={photo.preview?'Selected aircraft photo':'Current aircraft photo'}
+       className="h-auto w-full max-w-64 rounded-xl object-contain"/>)}
      {photo.uploading&&<p role="status">Uploading aircraft photo…</p>}
      {photo.uploadId&&<p role="status">Aircraft photo uploaded.</p>}
      {(photo.error||errors.aircraft_photo)&&<p id="flight-aircraft-photo-error" role="alert" className="text-sm text-red-700">{photo.error??errors.aircraft_photo}</p>}
@@ -163,6 +164,7 @@ export default function FlightForm({publish,edit}:{publish:(previous:FlightFormS
       setLocal(null);setPhoto(emptyPhoto(state.revision));
      }}>Keep current photo</button>}
      <noscript>Enable JavaScript to upload an aircraft photo.</noscript>
+    </div>
     </div>
     {input('pilot_places','Joining-pilot places','Number of available pilot places, excluding you. Enter a whole number greater than zero.','number')}
     <div className="space-y-2">
