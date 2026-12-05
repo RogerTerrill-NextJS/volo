@@ -177,6 +177,60 @@ export async function verifyFlightCreation({stack,app,scenario,feedOnly=false}){
       assert.match(await update.text(),/Flight updated/);
       assert.equal((await app.request('/api/flights/'+legacy.id+'/aircraft-photo',{session:sessions.member})).status,200);
     });
+    await scenario('flight_duplicate_prefills_an_owner_draft_and_posts_an_independent_flight',async()=>{
+      const source=await checked(admin.from('flights').insert({
+        owner_id:accounts.member.id,departure_airport:'KPAO',destination_airport:'KSQL',
+        departure_at:'2030-11-03T09:30:00Z',departure_timezone:'America/Los_Angeles',
+        aircraft_description:'1972 Cessna 172L',pilot_places:3,visibility:'PRIVATE',notes:'Breakfast flight',
+      }).select('id,updated_at').single());
+      await checked(admin.from('flight_recipients').insert({flight_id:source.id,user_id:accounts.admin.id}));
+      const originalRequest=await checked(admin.from('flight_requests').insert({
+        flight_id:source.id,requester_id:accounts.admin.id,introductory_note:'Original request',
+      }).select('id').single());
+      const detail='/dashboard/flights/'+source.id,route='/dashboard/flights/new?duplicate='+source.id;
+      const post=await (await app.request(detail,{session:sessions.member})).text();
+      assert.ok(post.includes('href="'+route+'"')&&post.includes('Duplicate flight'));
+      const otherDetail=await (await app.request(detail,{session:sessions.admin})).text();
+      assert.ok(otherDetail.includes('Breakfast flight'),'Original recipient can see the source flight');
+      assert.ok(!otherDetail.includes(route),'Only the owner sees the duplicate action');
+      for(const path of [route,route+'&duplicate='+source.id]){
+        const denied=await (await app.request(path,{session:path===route?sessions.admin:sessions.member})).text();
+        assert.ok(!denied.includes('Breakfast flight')&&!denied.includes('name="visibility"'),'Invalid or non-owner duplicate links cannot display a draft');
+      }
+      const before=await rows(),beforeCalls=await calls();
+      const html=await (await app.request(route,{session:sessions.member})).text();
+      const input=(name)=>[...html.matchAll(/<input\b[^>]*>/g)].find(match=>match[0].includes('name="'+name+'"'))?.[0]??'';
+      assert.match(html,/<h1[^>]*>Duplicate flight<\/h1>/);
+      assert.match(html,/<button[^>]*type="submit"[^>]*>Post flight<\/button>/);
+      for(const [name,value] of Object.entries({departure_airport:'KPAO',destination_airport:'KSQL',departure_local_date:'',
+        departure_local_time:'01:30',departure_timezone:'America/Los_Angeles',aircraft_description:'1972 Cessna 172L',pilot_places:'3',recipient_ids:'[]'})){
+        assert.ok(input(name).includes('value="'+value+'"'),name+' starts with the expected value');
+      }
+      assert.match(html,/<input(?=[^>]*name="visibility")(?=[^>]*value="PRIVATE")(?=[^>]*checked)[^>]*>/);
+      assert.match(html,/<textarea[^>]*name="notes"[^>]*>Breakfast flight<\/textarea>/);
+      assert.ok(!input('aircraft_photo')&&!input('flight_id')&&!input('expected_updated_at'));
+      assert.deepEqual(await rows(),before);assert.equal(await calls(),beforeCalls);
+      const fields={departure_airport:'KPAO',destination_airport:'KHAF',departure_local_date:date,departure_local_time:'01:30',
+        departure_timezone:'America/Los_Angeles',aircraft_description:'1972 Cessna 172L',pilot_places:'3',notes:'Breakfast flight',
+        visibility:'PRIVATE',recipient_ids:'[]',aircraft_photo:await app.uploadFlightPhoto(sessions.member)};
+      const submit=(values)=>app.createFlight(values,{page:true,transport:'native',session:sessions.member,postRoute:route,formHtml:html});
+      const missingDate=await (await submit({...fields,departure_local_date:''})).text();
+      assert.ok(missingDate.includes('Enter a valid departure date.'));
+      const missingRecipient=await (await submit(fields)).text();
+      assert.ok(missingRecipient.includes('Select at least one pilot for a private flight.'));
+      assert.deepEqual(await rows(),before);assert.equal(await calls(),beforeCalls);
+      const posted=await (await submit({...fields,recipient_ids:JSON.stringify([accounts.noProfile.id])})).text();
+      assert.ok(posted.includes('Private flight published to your selected pilots.'));
+      const [added,...extra]=(await rows()).filter(row=>!before.some(old=>old.id===row.id));
+      assert.ok(added);assert.equal(extra.length,0);assert.equal(added.owner_id,accounts.member.id);
+      assert.deepEqual(await checked(admin.from('flights').select('id,updated_at').eq('id',source.id).single()),source);
+      assert.deepEqual(await checked(admin.from('flight_requests').select('id').eq('flight_id',source.id)),[originalRequest]);
+      assert.deepEqual(await checked(admin.from('flight_requests').select('id').eq('flight_id',added.id)),[]);
+      assert.deepEqual(await checked(admin.from('flight_recipients').select('user_id').eq('flight_id',added.id)),[{user_id:accounts.noProfile.id}]);
+      assert.deepEqual(await checked(admin.from('flight_recipients').select('user_id').eq('flight_id',source.id)),[{user_id:accounts.admin.id}]);
+      const newFlight=await checked(admin.from('flights').select('destination_airport,aircraft_description,notes,pilot_places').eq('id',added.id).single());
+      assert.deepEqual(newFlight,{destination_airport:'KHAF',aircraft_description:'1972 Cessna 172L',notes:'Breakfast flight',pilot_places:3});
+    });
     await scenario('flight_form_requires_one_approved_visibility_mode',async()=>{
       const html=await (await app.request('/dashboard/flights/new',{session:sessions.member})).text();
       const radios=[...html.matchAll(/<input\b[^>]*>/g)].filter(match=>match[0].includes('name="visibility"'));
