@@ -53,14 +53,15 @@ export default async function FlightsPage({searchParams}:{searchParams:Promise<R
  const access=await getPageAccess();
  if(access.status!=='authorized')return <AccessState status={access.status} retryHref="/dashboard/flights"/>;
  const search=readFlightFeedSearch(await searchParams);
+ const searchKey=JSON.stringify(search.input);
  return <AppShell isAdmin={access.member.role==='admin'}>
   <header className="max-w-xl space-y-3">
    <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Flight Board</h1>
    <p className="text-zinc-600">Browse network flights and private flights shared with you. Departure times use each flight’s local timezone.</p>
    <Link href="/dashboard/flights/new" prefetch={false} className={linkClass}>Post a flight</Link>
   </header>
-  <FlightFilters key={JSON.stringify(search.input)} values={search.values} criteria={search.criteria}/>
+  <FlightFilters key={`filters:${searchKey}`} values={search.values} criteria={search.criteria}/>
   <p className="max-w-2xl text-sm text-zinc-600">Cards show the posted joining-pilot capacity. Remaining availability is not shown yet.</p>
-  <Suspense key={JSON.stringify(search.input)} fallback={<FeedLoading/>}><FlightListing search={search}/></Suspense>
+  <Suspense key={`results:${searchKey}`} fallback={<FeedLoading/>}><FlightListing search={search}/></Suspense>
  </AppShell>;
 }
