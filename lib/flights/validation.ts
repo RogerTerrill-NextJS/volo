@@ -11,7 +11,7 @@ const validText=(value:unknown):value is string=>typeof value==='string'&&value.
 const length=(text:string)=>[...text].length;
 const timeErrors:Record<DepartureCode,[FlightField,string]>={
   invalid_date:['departure_local_date','Enter a valid departure date.'],
-  invalid_time:['departure_local_time','Enter a departure time as HH:MM or HH:MM:SS.'],
+  invalid_time:['departure_local_time','Enter a valid departure time.'],
   invalid_timezone:['departure_timezone','Choose a named departure timezone or UTC.'],
   invalid_occurrence:['departure_occurrence','Choose the earlier or later occurrence.'],
   nonexistent_time:['departure_local_time','This local time does not exist in the departure timezone. Choose another time.'],

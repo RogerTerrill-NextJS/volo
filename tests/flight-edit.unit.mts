@@ -38,6 +38,21 @@ test('edit preserves original subsecond instant and projects only bound confirma
  for(const code of ['updated','already_updated'])assert.deepEqual(await flightEditPolicy(ports({code,flightId:flight,updatedAt:revision,secret:'canary'})).effect({userId:owner,role:'member'},input()),{code,flightId:flight,updatedAt:revision});
  for(const data of [null,[],{code:'updated',flightId:other,updatedAt:revision},{code:'updated',flightId:flight,updatedAt:'bad'}])assert.equal((await flightEditPolicy(ports(data)).effect({userId:owner,role:'member'},input())).code,'unavailable');
 });
+test('edit preserves a legacy departure instant when the departure minute is unchanged',async()=>{
+ const original='2099-11-01T09:30:15.987654Z';
+ const member={userId:owner,role:'member'} as const;
+ for(const [time,expected] of [['09:30',original],['09:31','2099-11-01T09:31:00.000Z'],['09:30:00','2099-11-01T09:30:00.000Z']]){
+  const parsed=validateEditInput({...raw,departure_local_time:time});
+  assert.ok(parsed.ok);
+  let savedTime:string|undefined;
+  const policy=flightEditPolicy({
+   readRow:async()=>({...stored,departure_at:original}),
+   edit:async input=>{savedTime=input.value.departure_at;return {data:{code:'updated',flightId:flight,updatedAt:revision},error:null};},
+  });
+  assert.equal((await policy.effect(member,parsed)).code,'updated');
+  assert.equal(savedTime,expected);
+ }
+});
 test('edit stale, material, capacity and transport outcomes remain safe and never retry',async()=>{
  for(const code of ['flight_conflict','capacity_conflict','repost_required','flight_unavailable'])assert.deepEqual(await flightEditPolicy(ports({code,secret:'canary'})).effect({userId:owner,role:'member'},input()),{code});
  let calls=0;const result=await flightEditPolicy({...ports(null),edit:async()=>{calls++;throw Error('canary');}}).effect({userId:owner,role:'member'},input());assert.deepEqual(result,{code:'unavailable'});assert.equal(calls,1);

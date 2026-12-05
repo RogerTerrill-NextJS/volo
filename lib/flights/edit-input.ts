@@ -2,7 +2,7 @@ import {validateFlightForCreation,type FlightFields} from './validation.ts';
 import {aircraftPhotoId,aircraftPhotoRejected} from './aircraft-photo-input.ts';
 import type {PostingValidation} from './recipients.ts';
 export type EditInput={flightId:string;expectedUpdatedAt:string;value:FlightFields;photoUploadId?:string};
-export type EditValidation={ok:true;input:EditInput}|Extract<PostingValidation,{ok:false}>;
+export type EditValidation={ok:true;input:EditInput;minutePrecision:boolean}|Extract<PostingValidation,{ok:false}>;
 export function normalizeEditInstant(raw:unknown):string|null{
  if(typeof raw!=='string')return null;
  const m=/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(?:Z|\+00:00)$/.exec(raw);if(!m)return null;
@@ -17,5 +17,5 @@ export function validateEditInput(raw:unknown,now=Date.now()):EditValidation{
  const validated=validateFlightForCreation({...fields,visibility:'NETWORK'},now);
  const photoUploadId=aircraftPhotoId(photo);
  if(photo!==undefined&&photo!==''&&!photoUploadId)return {ok:false,fieldErrors:{aircraft_photo:aircraftPhotoRejected},message:'Check the aircraft photo.'};
- return validated.ok?{ok:true,input:{flightId:flight_id.toLowerCase(),expectedUpdatedAt:expected,value:validated.value,...(photoUploadId?{photoUploadId}:{})}}:validated;
+ return validated.ok?{ok:true,minutePrecision:typeof fields.departure_local_time==='string'&&fields.departure_local_time.length===5,input:{flightId:flight_id.toLowerCase(),expectedUpdatedAt:expected,value:validated.value,...(photoUploadId?{photoUploadId}:{})}}:validated;
 }

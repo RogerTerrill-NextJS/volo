@@ -89,10 +89,11 @@ export default function FlightForm({publish,edit}:{publish:(previous:FlightFormS
  function error(field:FlightField){return errors[field]&&<p id={`flight-${field}-error`} className="text-sm text-red-700">{errors[field]}</p>;}
  function input(field:Exclude<FlightField,'departure_occurrence'|'visibility'|'notes'>,label:string,help:string,type='text'){
   const readOnly=Boolean(edit&&edit.acceptedCount>0&&field!=='pilot_places');
+  const value=state.values[field]??'';
   return <div className="min-w-0 space-y-2">
    <label htmlFor={`flight-${field}`} className="block text-sm font-medium">{label} (required)</label>
-   <input ref={type==='time'?departureTime:undefined} id={`flight-${field}`} name={field} type={type} required readOnly={readOnly} defaultValue={state.values[field]??''} autoComplete="off"
-    autoCapitalize={field.endsWith('airport')?'characters':'off'} step={type==='time'?'1':type==='number'?'1':undefined} min={type==='number'?'1':undefined} max={type==='number'?'2147483647':undefined}
+   <input ref={type==='time'?departureTime:undefined} id={`flight-${field}`} name={field} type={type} required readOnly={readOnly} defaultValue={type==='time'?value.slice(0,5):value} autoComplete="off"
+    autoCapitalize={field.endsWith('airport')?'characters':'off'} step={type==='time'?'60':type==='number'?'1':undefined} min={type==='number'?'1':undefined} max={type==='number'?'2147483647':undefined}
     inputMode={type==='number'?'numeric':undefined} list={field==='departure_timezone'?'flight-timezones':undefined}
     placeholder={field==='departure_timezone'?'America/Los_Angeles':field.endsWith('airport')?'KPAO':undefined}
     aria-invalid={errors[field]?true:undefined} aria-describedby={description(field)} className={inputClass}/>

@@ -106,10 +106,10 @@ export async function verifyFlightCreation({stack,app,scenario,feedOnly=false}){
       const formPage=await (await app.request('/dashboard/flights/new',{session:sessions.member})).text();
       assert.match(formPage,/<button(?=[^>]*type="button")(?=[^>]*aria-controls="flight-departure_local_time")[^>]*>Choose departure time<\/button>/);
       const before=await rows(),beforeCalls=await calls();
-      const {text}=await invoke('member',{visibility:'PRIVATE',recipient_ids:JSON.stringify([accounts.noProfile.id]),departure_local_date:'2030-11-03',departure_local_time:'01:30',departure_timezone:'America/Los_Angeles'},{page:true,transport:'native'});
+      const {text}=await invoke('member',{visibility:'PRIVATE',recipient_ids:JSON.stringify([accounts.noProfile.id]),departure_local_date:'2030-11-03',departure_local_time:'01:30:15',departure_timezone:'America/Los_Angeles'},{page:true,transport:'native'});
       assert.ok(text.includes('This local time occurs twice.'));
       assert.ok(text.includes('value="2030-11-03"'),'Native validation failure retains editable date');
-      assert.match(text,/<input(?=[^>]*name="departure_local_time")(?=[^>]*type="time")(?=[^>]*value="01:30")[^>]*>/,'Native validation recovery retains the selected departure time');
+      assert.match(text,/<input(?=[^>]*name="departure_local_time")(?=[^>]*type="time")(?=[^>]*step="60")(?=[^>]*value="01:30")[^>]*>/,'Native validation recovery displays departure time at minute precision');
       assert.ok(text.includes('flight-departure_occurrence-error'));
       assert.ok(text.includes('aria-invalid="true"'));assert.ok(text.includes('role="alert"'));
       const selected=[...text.matchAll(/<input\b[^>]*>/g)].find(match=>match[0].includes('name="visibility"')&&match[0].includes('value="PRIVATE"'))?.[0];
