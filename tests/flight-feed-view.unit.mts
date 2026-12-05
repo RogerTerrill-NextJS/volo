@@ -37,3 +37,13 @@ test('draft filter changes follow the same normalization rules as applied filter
  assert.equal(hasUnappliedFlightFilters({departureAirport:' '},null),false);
  assert.equal(hasUnappliedFlightFilters({departureAirport:'KSQL'},null),true);
 });
+
+test('Flight Board navigation preserves the category and filters together',()=>{
+ const search=readFlightFeedSearch({category:'pending',departureAirport:' kpao ',after:'cursor'});
+ assert.equal(search.category,'pending');
+ assert.equal(search.input.category,'pending');
+ assert.equal(flightFeedHref(search.criteria!,undefined,'pending'),'/dashboard/flights?category=pending&departureAirport=KPAO');
+ assert.equal(flightFeedHref({},undefined,'past'),'/dashboard/flights?category=past');
+ assert.equal(flightFeedHref({},undefined,'all'),'/dashboard/flights');
+ assert.equal(readFlightFeedSearch({category:['posted','past']}).category,null);
+});

@@ -27,3 +27,18 @@ export function hasUnappliedFlightFilters(draft:Partial<FlightFilterValues>,appl
  const criteria=normalizeFlightFeedCriteria(draft);
  return criteria===null||flightFilterFields.some(field=>criteria[field]!==applied?.[field]);
 }
+
+export const flightBoardCategories={
+ all:'All Flights',
+ posted:'My Posted Flights',
+ joined:'Flights I Have Joined',
+ invited:'Flights I Have Been Invited To',
+ pending:'Pending Requests',
+ past:'Past Flights',
+} as const;
+export type FlightBoardCategory=keyof typeof flightBoardCategories;
+
+export function readFlightBoardCategory(value:unknown):FlightBoardCategory|null{
+ if(value===undefined)return 'all';
+ return typeof value==='string'&&Object.hasOwn(flightBoardCategories,value)?value as FlightBoardCategory:null;
+}

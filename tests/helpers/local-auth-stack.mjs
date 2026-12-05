@@ -314,6 +314,17 @@ export async function createLocalAuthStack({repositoryRoot,stateFile=path.join(e
         await ownedFixtureSql(disableAfterInsert===undefined?`with ${actor} ${insert};`:`with ${actor},written as (${insert} returning conversation_id) update public.memberships m set status='disabled',disabled_at=clock_timestamp(),disabled_reason='Owned Realtime authorization probe' from written w join public.conversations c on c.id=w.conversation_id where m.user_id='${disableAfterInsert}' and m.user_id in (c.owner_id,c.requester_id);`);
 
       },
+      async backdateOwnedFlightFixtures(ids){
+        if(!Array.isArray(ids)||!ids.length||!ids.every(id=>typeof id==='string'&&uuidPattern.test(id)))throw new Error('Invalid owned flight fixtures');
+        // Simulate elapsed departures in the disposable database without allowing a live flight edit.
+        await ownedFixtureSql(`do $backdate$ begin
+          alter table public.flights disable trigger flights_prepare;
+          update public.flights set departure_at='2000-01-02T00:00:00Z',
+            departure_local_date=('2000-01-02T00:00:00Z'::timestamptz at time zone departure_timezone)::date,
+            status='completed' where id in('${ids.join("','")}');
+          alter table public.flights enable trigger flights_prepare;
+        end $backdate$;`);
+      },
       async removeOwnedConversations(id){
         // History deletion has no service-role grant. Cleanup is restricted to
         // this disposable stack and an account created by this exact test run.
