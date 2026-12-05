@@ -2,15 +2,16 @@ import 'server-only';
 import type {AccessResult} from '../auth/access.ts';
 import type {Database} from '../supabase/database.types';
 import {normalizeAirportIdentifier} from '../validation/airport.ts';
+import {hasAircraftPhoto} from './aircraft-photo-availability.ts';
 
 import {flightFilterFields,isFlightFeedDate,normalizeFlightFeedCriteria,readFlightBoardCategory,type FlightBoardCategory,type FlightFeedCriteria} from './feed-criteria.ts';
 type Position={departureAt:string;id:string};
 export type FlightFeedPage={criteria:FlightFeedCriteria;after:Position|null;pageSize:number;now:string;category?:Exclude<FlightBoardCategory,'all'>};
 export type FlightFeedPorts={access:()=>Promise<AccessResult>;now:()=>number;readPage:(page:FlightFeedPage,viewer:string)=>Promise<{rows:unknown;totalMatches:unknown}>;readAvailability:(ids:string[])=>Promise<unknown>};
-export type FeedFlight=Pick<Database['public']['Tables']['flights']['Row'],'id'|'owner_id'|'departure_airport'|'destination_airport'|'departure_at'|'departure_timezone'|'departure_local_date'|'aircraft_description'|'pilot_places'|'visibility'> & {isOwn:boolean;remainingPlaces?:number;pendingDirection?:'sent'|'received';historicalStatus?:'cancelled'|'completed'};
+export type FeedFlight=Pick<Database['public']['Tables']['flights']['Row'],'id'|'owner_id'|'departure_airport'|'destination_airport'|'departure_at'|'departure_timezone'|'departure_local_date'|'aircraft_description'|'pilot_places'|'visibility'> & {isOwn:boolean;photoAvailable?:boolean;remainingPlaces?:number;pendingDirection?:'sent'|'received';historicalStatus?:'cancelled'|'completed'};
 export type FlightFeedResult={status:'authorized';rows:FeedFlight[];nextCursor:string|null;totalMatches:number}|{status:'unauthenticated'|'forbidden'|'unavailable'|'invalid'};
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const columns='id,owner_id,departure_airport,destination_airport,departure_at,departure_timezone,departure_local_date,aircraft_description,pilot_places,visibility,status';
+const columns='id,owner_id,departure_airport,destination_airport,departure_at,departure_timezone,departure_local_date,aircraft_description,pilot_places,visibility,status,flight_aircraft_photos(flight_id)';
 const criteriaKeys:readonly string[]=flightFilterFields;
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
 const unavailable=()=>new Error('Flight feed unavailable.');
@@ -60,7 +61,9 @@ function project(raw:unknown,page:FlightFeedPage,viewer:string):FeedFlight{
   ||page.category==='pending'&&!activity.some(row=>object(row)&&row.status==='pending')
   ||page.category==='invited'&&(raw.visibility!=='PRIVATE'||isOwn||!activity.some(row=>object(row)&&row.user_id===viewer))
   ||(page.category==='joined'||past&&!isOwn)&&!activity.some(row=>object(row)&&row.requester_id===viewer&&row.status==='accepted'))throw unavailable();
- return {id:raw.id.toLowerCase(),owner_id:raw.owner_id.toLowerCase(),isOwn,
+ const flightId=raw.id.toLowerCase();
+ return {id:flightId,owner_id:raw.owner_id.toLowerCase(),isOwn,
+  ...(hasAircraftPhoto(raw.flight_aircraft_photos,flightId)?{photoAvailable:true}:{}),
   ...(page.category==='pending'?{pendingDirection:isOwn?'received':'sent'}:{}),
   ...(past&&(raw.status==='cancelled'||raw.status==='completed')?{historicalStatus:raw.status}:{}),
  departure_airport:raw.departure_airport,destination_airport:raw.destination_airport,departure_at:instant,departure_timezone:raw.departure_timezone,departure_local_date:raw.departure_local_date,aircraft_description:raw.aircraft_description,pilot_places:raw.pilot_places,visibility:raw.visibility};

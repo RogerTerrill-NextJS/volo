@@ -2,6 +2,17 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {emptyFlightForm,flightFormResult} from '../lib/flights/form-state.ts';
 
+test('aircraft labels format known year-first descriptions and preserve legacy details',async()=>{
+ const {formatAircraftDescription}=await import('../lib/flights/aircraft-description.ts');
+ for(const [description,expected] of [
+  ['1972 – Cessna – 172L','1972 Cessna 172L'],
+  ['2005   Cirrus SR22','2005 Cirrus SR22'],
+  ['1980 - Piper - PA-28-181 Archer II','1980 Piper PA-28-181 Archer II'],
+  ['Owned legacy C172','Owned legacy C172'],
+  ['Cessna 172L','Cessna 172L'],
+ ])assert.equal(formatAircraftDescription(description),expected);
+});
+
 test('failed creation retains only bounded editable values without protected data',()=>{
  const form=new FormData();form.set('departure_airport',' kpao ');form.set('notes','😀'.repeat(2100));
  form.set('owner_id','private-canary');form.set('$ACTION_0','secret-canary');form.set('visibility','PRIVATE');

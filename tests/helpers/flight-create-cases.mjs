@@ -105,6 +105,7 @@ export async function verifyFlightCreation({stack,app,scenario,feedOnly=false}){
       }
       const formPage=await (await app.request('/dashboard/flights/new',{session:sessions.member})).text();
       assert.match(formPage,/<button(?=[^>]*type="button")(?=[^>]*aria-controls="flight-departure_local_time")[^>]*>Choose departure time<\/button>/);
+      assert.match(formPage,/<input(?=[^>]*name="aircraft_description")(?=[^>]*placeholder="1972 Cessna 172L")[^>]*>/);
       const before=await rows(),beforeCalls=await calls();
       const {text}=await invoke('member',{visibility:'PRIVATE',recipient_ids:JSON.stringify([accounts.noProfile.id]),departure_local_date:'2030-11-03',departure_local_time:'01:30:15',departure_timezone:'America/Los_Angeles'},{page:true,transport:'native'});
       assert.ok(text.includes('This local time occurs twice.'));
@@ -118,22 +119,30 @@ export async function verifyFlightCreation({stack,app,scenario,feedOnly=false}){
     });
     await scenario('flight_form_native_and_fetched_publish_result',async()=>{
       for(const transport of ['native','fetched'])for(const visibility of ['NETWORK','PRIVATE']){
-        const before=await rows(),beforeCalls=await calls();const {text}=await invoke('member',{visibility,...(visibility==='PRIVATE'?{recipient_ids:JSON.stringify([accounts.noProfile.id])}:{})},{page:true,transport,withPhoto:true});
+        const before=await rows(),beforeCalls=await calls();const {text}=await invoke('member',{visibility,aircraft_description:'1980 - Piper - PA-28-181 Archer II',...(visibility==='PRIVATE'?{recipient_ids:JSON.stringify([accounts.noProfile.id])}:{})},{page:true,transport,withPhoto:true});
         assert.ok(text.includes(visibility==='NETWORK'?'Flight published to the Volo network.':'Private flight published to your selected pilots.'));
         if(transport==='native'){assert.ok(text.includes('Flight reference:'));assert.ok(!text.includes('name="visibility"'),'Confirmed native result removes the submit form');}
         const added=(await rows()).filter(row=>!before.some(old=>old.id===row.id));
         assert.equal(added.length,1);assert.equal(added[0].owner_id,accounts.member.id);assert.equal(added[0].visibility,visibility,'Posting preserves the explicit audience');
         const ownerRead=await checked(clients.member.from('flights').select('id').eq('id',added[0].id));assert.equal(ownerRead.length,1);
         const unrelated=await checked(clients.admin.from('flights').select('id').eq('id',added[0].id));assert.equal(unrelated.length,visibility==='NETWORK'?1:0,'Unrelated active admin has no private bypass');
+        const route='/api/flights/'+added[0].id+'/aircraft-photo';
+        const listing='/dashboard/flights?departureAirport=KPAO&destinationAirport=KPAO&dateFrom='+date+'&dateTo='+date;
+        for(const href of [listing,'/dashboard/flights/'+added[0].id]){
+          const html=await (await app.request(href,{session:sessions.member})).text();
+          assert.ok(html.includes('1980 Piper PA-28-181 Archer II'),'Visible flight presents the standardized aircraft description');
+          assert.ok(html.includes('src="'+route+'"'),'Visible flight presents the matching aircraft photo');
+        }
         if(visibility==='PRIVATE'){
           assert.deepEqual(await checked(admin.from('flight_recipients').select('user_id').eq('flight_id',added[0].id)),[{user_id:accounts.noProfile.id}]);
-          const route='/api/flights/'+added[0].id+'/aircraft-photo';
           const photo=await app.request(route,{session:sessions.noProfile});
           assert.equal(photo.status,200);
           assert.equal(photo.headers.get('content-type'),'image/webp');
           assert.match(photo.headers.get('cache-control')??'',/no-store/);
           assert.equal(Buffer.from(await photo.arrayBuffer()).subarray(8,12).toString(),'WEBP');
           assert.equal((await app.request(route,{session:sessions.admin})).status,404);
+          const unrelatedBoard=await (await app.request(listing,{session:sessions.admin})).text();
+          assert.ok(!unrelatedBoard.includes(route),'Unrelated sessions do not receive private aircraft photo URLs');
           assert.equal((await app.request(route)).status,404);
           assert.equal((await checked(clients.noProfile.from('flights').select('id').eq('id',added[0].id))).length,1,'Selected active pilot can read');
         }
@@ -147,7 +156,11 @@ export async function verifyFlightCreation({stack,app,scenario,feedOnly=false}){
         aircraft_description:'Owned legacy C172',pilot_places:2,visibility:'NETWORK',
       }).select('id').single());
       const route='/dashboard/flights/'+legacy.id;
-      assert.equal((await app.request(route,{session:sessions.member})).status,200);
+      const legacyDetail=await app.request(route,{session:sessions.member});
+      assert.equal(legacyDetail.status,200);
+      const legacyHtml=await legacyDetail.text();
+      assert.ok(legacyHtml.includes('Owned legacy C172'));
+      assert.ok(!legacyHtml.includes('src="/api/flights/'+legacy.id+'/aircraft-photo"'));
       assert.equal((await app.request('/api/flights/'+legacy.id+'/aircraft-photo',{session:sessions.member})).status,404);
       const malformed=await app.request('/api/flights/aircraft-photo',{session:sessions.member,method:'POST',
         headers:{Origin:app.origin,'Content-Type':'image/webp'},body:Buffer.from('not an image')});
