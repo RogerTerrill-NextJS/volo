@@ -5,7 +5,7 @@ const id=(n:number)=>`18100000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const access={status:'authorized' as const,member:{userId:id(99),role:'member' as const}};
 const now=Date.parse('2030-06-01T00:00:00Z');
 const row=(n=1,departure_at='2030-06-01T18:00:00.000001+00:00')=>({id:id(n),owner_id:id(90),departure_airport:'KPAO',destination_airport:'KSQL',departure_at,departure_timezone:'America/Los_Angeles',departure_local_date:'2030-06-01',aircraft_description:'C172',pilot_places:2,visibility:'NETWORK',status:'open'});
-const ports=(rows:unknown=[]):FlightFeedPorts=>({access:async()=>access,now:()=>now,readPage:async()=>({rows,totalMatches:Array.isArray(rows)?rows.length:0})});
+const ports=(rows:unknown=[]):FlightFeedPorts=>({access:async()=>access,now:()=>now,readAvailability:async()=>[],readPage:async()=>({rows,totalMatches:Array.isArray(rows)?rows.length:0})});
 
 test('feed denies unauthenticated/inactive viewers before any read and rejects revoked or switched access',async()=>{
  for(const status of ['unauthenticated','forbidden','unavailable'] as const){
@@ -95,4 +95,19 @@ test('personal flight categories are viewer-bound and cursors cannot cross categ
  ]));
  assert.equal(pending.status,'authorized');
  if(pending.status==='authorized')assert.deepEqual(pending.rows.map(r=>r.pendingDirection),['received','sent']);
+});
+
+test('board attaches only current availability for the visible page and keeps unknown counts distinct from Full',async()=>{
+ const seen:string[][]=[];
+ const p={...ports([row(1),row(2),row(3)]),readAvailability:async(ids:string[])=>{
+  seen.push(ids);return [{flight_id:id(1),remaining_places:0},{flight_id:id(2),remaining_places:3},{flight_id:id(3),remaining_places:1}];
+ }};
+ const result=await listUpcomingFlights({pageSize:2},p);
+ assert.equal(result.status,'authorized');
+ if(result.status!=='authorized')return;
+ assert.deepEqual(seen,[[id(1),id(2)]]);
+ assert.deepEqual(result.rows.map(flight=>flight.remainingPlaces),[0,undefined]);
+ const unavailable=await listUpcomingFlights({}, {...ports([row()]),readAvailability:async()=>{throw Error('transport');}});
+ assert.equal(unavailable.status,'authorized');
+ if(unavailable.status==='authorized')assert.equal(unavailable.rows[0].remainingPlaces,undefined);
 });

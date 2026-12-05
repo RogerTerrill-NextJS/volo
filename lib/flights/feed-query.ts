@@ -6,8 +6,8 @@ import {normalizeAirportIdentifier} from '../validation/airport.ts';
 import {flightFilterFields,isFlightFeedDate,normalizeFlightFeedCriteria,readFlightBoardCategory,type FlightBoardCategory,type FlightFeedCriteria} from './feed-criteria.ts';
 type Position={departureAt:string;id:string};
 export type FlightFeedPage={criteria:FlightFeedCriteria;after:Position|null;pageSize:number;now:string;category?:Exclude<FlightBoardCategory,'all'>};
-export type FlightFeedPorts={access:()=>Promise<AccessResult>;now:()=>number;readPage:(page:FlightFeedPage,viewer:string)=>Promise<{rows:unknown;totalMatches:unknown}>};
-export type FeedFlight=Pick<Database['public']['Tables']['flights']['Row'],'id'|'owner_id'|'departure_airport'|'destination_airport'|'departure_at'|'departure_timezone'|'departure_local_date'|'aircraft_description'|'pilot_places'|'visibility'> & {isOwn:boolean;pendingDirection?:'sent'|'received';historicalStatus?:'cancelled'|'completed'};
+export type FlightFeedPorts={access:()=>Promise<AccessResult>;now:()=>number;readPage:(page:FlightFeedPage,viewer:string)=>Promise<{rows:unknown;totalMatches:unknown}>;readAvailability:(ids:string[])=>Promise<unknown>};
+export type FeedFlight=Pick<Database['public']['Tables']['flights']['Row'],'id'|'owner_id'|'departure_airport'|'destination_airport'|'departure_at'|'departure_timezone'|'departure_local_date'|'aircraft_description'|'pilot_places'|'visibility'> & {isOwn:boolean;remainingPlaces?:number;pendingDirection?:'sent'|'received';historicalStatus?:'cancelled'|'completed'};
 export type FlightFeedResult={status:'authorized';rows:FeedFlight[];nextCursor:string|null;totalMatches:number}|{status:'unauthenticated'|'forbidden'|'unavailable'|'invalid'};
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const columns='id,owner_id,departure_airport,destination_airport,departure_at,departure_timezone,departure_local_date,aircraft_description,pilot_places,visibility,status';
@@ -67,7 +67,15 @@ function project(raw:unknown,page:FlightFeedPage,viewer:string):FeedFlight{
 }
 /** Ordinary session credentials preserve flight RLS. Personal views use the same flight and participant RLS policies. */
 export function createFlightFeedPorts():FlightFeedPorts{
- return {access:async()=>(await import('../auth/access.ts')).getAccess(),now:()=>Date.now(),async readPage(page,viewer){
+ return {access:async()=>(await import('../auth/access.ts')).getAccess(),now:()=>Date.now(),
+ async readAvailability(ids){
+  const {flightMutationClient}=await import('./client.ts');
+  const client=await flightMutationClient();
+  const result=await client.rpc('get_flight_board_availability',{p_flight_ids:ids}).retry(false);
+  if(result.error)throw unavailable();
+  return result.data;
+ },
+ async readPage(page,viewer){
   // Reuse the existing five-second request/body deadline and no-store transport.
   const {flightMutationClient}=await import('./client.ts');
   const client=await flightMutationClient();
@@ -125,9 +133,23 @@ export async function listUpcomingFlights(input:unknown={},ports:FlightFeedPorts
     ||(!page.after&&data.length!==Math.min(totalMatches,page.pageSize+1)))throw unavailable();
   const rows=data.map(row=>project(row,page,before.member.userId));let previous=page.after;
   for(const row of rows){const current=position(row);if(previous&&compare(current,previous)*(page.category==='past'?-1:1)<=0)throw unavailable();previous=current;}
+  const visible=rows.slice(0,page.pageSize);
+  const availability=page.category==='past'||visible.length===0
+   ?null:await ports.readAvailability(visible.map(row=>row.id)).catch(()=>null);
+  if(Array.isArray(availability)){
+   const counts=new Map<string,unknown>();
+   for(const value of availability){
+    if(object(value)&&typeof value.flight_id==='string'){
+     counts.set(value.flight_id,counts.has(value.flight_id)?null:value.remaining_places);
+    }
+   }
+   for(const row of visible){
+    const count=counts.get(row.id);
+    if(typeof count==='number'&&Number.isInteger(count)&&count>=0&&count<=row.pilot_places)row.remainingPlaces=count;
+   }
+  }
   const after=await ports.access();if(after.status!=='authorized')return {status:after.status};
   if(before.member.userId!==after.member.userId)return {status:'forbidden'};
-  const visible=rows.slice(0,page.pageSize);
   return {status:'authorized',totalMatches,rows:visible,nextCursor:rows.length>page.pageSize?JSON.stringify({...position(visible[visible.length-1]),criteria:page.criteria,...(page.category?{category:page.category}:{})}):null};
  }catch{return {status:'unavailable'};}
 }

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
 
 // Reuse the existing creation actors, compiled app and disposable database.
-export async function verifyUpcomingFlightFeed({stack,app,scenario,accounts,sessions,admin}){
+export async function verifyUpcomingFlightFeed({stack,app,scenario,accounts,sessions,clients,admin}){
  const year=new Date().getUTCFullYear()+2,day=`${year}-06-01`,nextDay=`${year}-06-02`;
  const ids=Object.fromEntries(['a','b','c','own','selected','hidden','utc','local','cancelled','completed','past'].map(key=>[key,randomUUID()]));
  const checked=async query=>{const r=await query.retry(false);assert.equal(r.error,null,'Owned feed fixture operation'+(r.error?.code?' ('+r.error.code+')':''));return r.data;};
@@ -33,7 +34,7 @@ export async function verifyUpcomingFlightFeed({stack,app,scenario,accounts,sess
    const other=await call('noProfile');assert.equal(other.status,'authorized');assert.ok(other.rows.some(r=>r.id===ids.own));assert.ok(!other.rows.some(r=>r.id===ids.selected||r.id===ids.hidden));
    const ordinaryAdmin=await call('admin');assert.ok(!ordinaryAdmin.rows.some(r=>r.id===ids.own),'Admin has no unrelated PRIVATE bypass');
    assert.ok(ordinaryAdmin.rows.some(r=>r.id===ids.hidden),'An owner retains their PRIVATE read');
-   assert.deepEqual(Object.keys(member.rows.find(r=>r.id===ids.a)).sort(),['id','owner_id','departure_airport','destination_airport','departure_at','departure_timezone','departure_local_date','aircraft_description','pilot_places','visibility','isOwn'].sort());
+   assert.deepEqual(Object.keys(member.rows.find(r=>r.id===ids.a)).sort(),['id','owner_id','departure_airport','destination_airport','departure_at','departure_timezone','departure_local_date','aircraft_description','pilot_places','visibility','isOwn','remainingPlaces'].sort());
    for(const [label,status] of [[null,'unauthenticated'],['disabled','forbidden'],['absent','forbidden']])assert.deepEqual(await call(label),{status});
   });
   await scenario('flight_feed_combined_filters_stable_pages_and_local_dates',async()=>{
@@ -166,7 +167,7 @@ export async function verifyUpcomingFlightFeed({stack,app,scenario,accounts,sess
    assert.match(text,/<h1[^>]*>Flight Board<\/h1>/);
    assert.match(text,/<title>Flight Board \| Volo<\/title>/);
    assert.match(text,/<a[^>]*href="\/dashboard\/flights"[^>]*>Flight Board/);
-   assert.ok(text.includes('Joining-pilot capacity'));assert.ok(!text.includes('places available'));
+   assert.ok(text.includes('Joining-pilot availability'));assert.ok(text.includes('2 spaces available'));
    const next=text.match(/href="([^"]+)"[^>]*>Next page/)?.[1]?.replaceAll('&amp;','&');assert.ok(next,'Actual page has a continuation link');
    const url=new URL(next,app.origin);for(const [key,want] of [['departureAirport','KSQL'],['destinationAirport','KSFO'],['dateFrom',nextDay],['dateTo',nextDay]])assert.equal(url.searchParams.get(key),want);
    const second=await pageRead('member',url.pathname+url.search);assert.ok(second.text.includes('21 flights match your filters'));assert.ok(second.text.includes('Owned page C172 21'));assert.ok(!second.text.includes('Owned page C172 01'));assert.ok(second.text.includes('Back to first page'));
@@ -340,6 +341,100 @@ export async function verifyUpcomingFlightFeed({stack,app,scenario,accounts,sess
     finally{await stack.setMembership(accounts.member.id,{role:'member',status:'active'});}
    }finally{
     await checked(admin.from('flight_requests').delete().in('flight_id',requests.map(label=>ids[label])));
+   }
+  });
+
+  await scenario('flight_board_availability_updates_live_and_respects_capacity_and_private_audiences',async()=>{
+   const realtimeClients=new Set();
+   const topic=label=>'flight-board:member:'+accounts[label].id;
+   const subscribe=async(label,name,allowed=true)=>{
+    const client=clients[label],events=[];
+    const channel=client.channel(name,{config:{private:true}}).on('broadcast',{event:'availability'},message=>events.push(message.payload));
+    realtimeClients.add(client);
+    const status=await new Promise((resolve,reject)=>{
+     const timer=setTimeout(()=>reject(new Error('Flight Board channel subscription timed out')),20000);
+     channel.subscribe(state=>{if(state==='SUBSCRIBED'||state==='CHANNEL_ERROR'||state==='TIMED_OUT'){clearTimeout(timer);resolve(state);}});
+    });
+    assert.equal(status,allowed?'SUBSCRIBED':'CHANNEL_ERROR','Flight Board topic authorization');
+    return events;
+   };
+   const delivered=async(events,count)=>{
+    for(let i=0;i<100&&events.length<count;i++)await delay(100);
+    assert.equal(events.length,count,'Live availability signal arrived once per seat change');
+    const signal=events.at(-1);
+    assert.deepEqual(Object.keys(signal),['id'],'Realtime adds only its delivery ID to the empty signal');
+    assert.match(signal.id,/^[a-f0-9-]{36}$/);
+    assert.ok(!Object.values(ids).includes(signal.id)&&!Object.values(accounts).some(account=>account.id===signal.id),'The signal contains no flight or participant data');
+   };
+   ids.liveNetwork=randomUUID();ids.livePrivate=randomUUID();
+   const flightId=ids.liveNetwork,privateId=ids.livePrivate;
+   const labels=['admin','noProfile','adminNoProfile'];
+   const read=async(label,flight=flightId)=>checked(clients[label].rpc('get_flight_board_availability',{p_flight_ids:[flight]}));
+   const checkPlaces=async(label,places,flight=flightId)=>{
+    assert.deepEqual(await read(label,flight),[{flight_id:flight,remaining_places:places}],'Current aggregate for authorized viewer');
+   };
+   const submit=(label,flight=flightId)=>checked(clients[label].rpc('submit_flight_interest',{p_flight_id:flight}));
+   const accept=(requestId,flight=flightId)=>checked(clients.member.rpc('decide_flight_request',{p_flight_id:flight,p_request_id:requestId,p_decision:'accepted'}));
+   const withdraw=(label,requestId,flight=flightId)=>checked(clients[label].rpc('withdraw_flight_request',{p_flight_id:flight,p_request_id:requestId}));
+   try{
+    await checked(admin.from('flights').insert([
+     fixture('liveNetwork',{departure_airport:'KTOA'}),
+     fixture('livePrivate',{departure_airport:'KTOA',visibility:'PRIVATE'}),
+    ]));
+    await checked(admin.from('flight_recipients').insert({flight_id:privateId,user_id:accounts.admin.id}));
+    await checked(admin.from('profiles').upsert(['noProfile','adminNoProfile'].map(label=>({
+     user_id:accounts[label].id,display_name:'Owned Availability Pilot',home_airport:'KTOA',pilot_designation:'licensed',
+    }))));
+    const networkObserver=await subscribe('adminNoProfile',topic('adminNoProfile'));
+    const owner=await subscribe('member',topic('member'));
+    const invited=await subscribe('admin',topic('admin'));
+    const outsider=await subscribe('noProfile',topic('noProfile'));
+    await subscribe('noProfile',topic('member'),false);
+    await checkPlaces('adminNoProfile',2);
+    const pending=await Promise.all(labels.map(label=>submit(label)));
+    assert.ok(pending.every(request=>request.code==='submitted'));
+    await checkPlaces('adminNoProfile',2);
+    assert.equal(networkObserver.length,0,'Pending requests emit no availability signal');
+    await stack.setMembership(accounts.noProfile.id,{role:'member',status:'disabled'});
+    try{
+     assert.equal((await accept(pending[0].requestId)).code,'decided');
+     await delivered(networkObserver,1);
+     assert.equal(outsider.length,0,'A disabled viewer receives no new network signals on a retained socket');
+    }finally{await stack.setMembership(accounts.noProfile.id,{role:'member',status:'active'});}
+    await checkPlaces('adminNoProfile',1);
+    let page=await pageRead('adminNoProfile','/dashboard/flights?departureAirport=KTOA');
+    assert.ok(page.text.includes('1 space available'));
+    const decisions=await Promise.all(pending.slice(1).map(request=>accept(request.requestId)));
+    assert.deepEqual(decisions.map(decision=>decision.code).sort(),['capacity_full','decided']);
+    await delivered(networkObserver,2);
+    await checkPlaces('adminNoProfile',0);
+    page=await pageRead('adminNoProfile','/dashboard/flights?departureAirport=KTOA');
+    assert.match(page.text,/>Full</);
+    assert.equal((await withdraw('admin',pending[0].requestId)).code,'withdrawn');
+    await delivered(networkObserver,3);
+    await delivered(outsider,2);
+    await checkPlaces('adminNoProfile',1);
+    const privateRequest=await submit('admin',privateId);
+    assert.equal(privateRequest.code,'submitted');
+    assert.equal((await accept(privateRequest.requestId,privateId)).code,'decided');
+    await delivered(owner,4);
+    await delivered(invited,4);
+    await checkPlaces('admin',1,privateId);
+    assert.deepEqual(await read('noProfile',privateId),[],'Private availability stays hidden from an unrelated pilot');
+    assert.deepEqual(await read('disabled',flightId),[],'Disabled accounts receive no aggregate');
+    assert.equal(networkObserver.length,3,'Private activity never signals to an unrelated network viewer');
+    assert.equal(outsider.length,2,'Private activity never signals to unrelated pilots');
+    await checked(clients.member.rpc('change_flight_recipient',{p_flight_id:privateId,p_recipient_id:accounts.admin.id,p_selected:false}));
+    await delivered(owner,5);
+    await delivered(invited,5);
+    await checked(admin.from('flights').update({pilot_places:3}).eq('id',privateId));
+    await delivered(owner,6);
+    assert.equal(invited.length,5,'A retained subscription receives no private signals after removal');
+    assert.deepEqual(await read('admin',privateId),[],'Removed pilots lose the aggregate');
+   }finally{
+    await Promise.all([...realtimeClients].map(client=>client.removeAllChannels()));
+    await stack.removeOwnedConversations(accounts.member.id);
+    await checked(admin.from('flight_requests').delete().in('flight_id',[flightId,privateId]));
    }
   });
 
