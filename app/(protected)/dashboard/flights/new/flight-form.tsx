@@ -5,6 +5,7 @@ import type {FlightField} from '../../../../../lib/flights/validation';
 import {validateFlightWithRecipients} from '../../../../../lib/flights/recipients';
 import RecipientPicker,{type SelectedPilot} from './recipient-picker';
 import {validateEditInput} from '../../../../../lib/flights/edit-input';
+import {openDepartureTimePicker} from '../../../../../lib/flights/time-picker';
 import {aircraftPhotoId,aircraftPhotoRequired,aircraftPhotoTypes,validAircraftPhoto} from '../../../../../lib/flights/aircraft-photo-input';
 
 const inputClass='w-full min-w-0 rounded-lg border border-zinc-300 bg-transparent px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2';
@@ -63,7 +64,7 @@ export default function FlightForm({publish,edit}:{publish:(previous:FlightFormS
   }
  }
  const [local,setLocal]=useState<Feedback|null>(null);
- const feedback=useRef<HTMLDivElement>(null),submitting=useRef(false);
+ const feedback=useRef<HTMLDivElement>(null),submitting=useRef(false),departureTime=useRef<HTMLInputElement>(null);
  const errors={...(local?.fieldErrors??state.fieldErrors)};
  if(photo.uploadId)delete errors.aircraft_photo;
  const message=local?.message??state.message;
@@ -87,13 +88,17 @@ export default function FlightForm({publish,edit}:{publish:(previous:FlightFormS
  function description(field:FlightField){return `flight-${field}-help${errors[field]?` flight-${field}-error`:''}`;}
  function error(field:FlightField){return errors[field]&&<p id={`flight-${field}-error`} className="text-sm text-red-700">{errors[field]}</p>;}
  function input(field:Exclude<FlightField,'departure_occurrence'|'visibility'|'notes'>,label:string,help:string,type='text'){
+  const readOnly=Boolean(edit&&edit.acceptedCount>0&&field!=='pilot_places');
   return <div className="min-w-0 space-y-2">
    <label htmlFor={`flight-${field}`} className="block text-sm font-medium">{label} (required)</label>
-   <input id={`flight-${field}`} name={field} type={type} required readOnly={Boolean(edit&&edit.acceptedCount>0&&field!=='pilot_places')} defaultValue={state.values[field]??''} autoComplete="off"
+   <input ref={type==='time'?departureTime:undefined} id={`flight-${field}`} name={field} type={type} required readOnly={readOnly} defaultValue={state.values[field]??''} autoComplete="off"
     autoCapitalize={field.endsWith('airport')?'characters':'off'} step={type==='time'?'1':type==='number'?'1':undefined} min={type==='number'?'1':undefined} max={type==='number'?'2147483647':undefined}
     inputMode={type==='number'?'numeric':undefined} list={field==='departure_timezone'?'flight-timezones':undefined}
     placeholder={field==='departure_timezone'?'America/Los_Angeles':field.endsWith('airport')?'KPAO':undefined}
     aria-invalid={errors[field]?true:undefined} aria-describedby={description(field)} className={inputClass}/>
+   {type==='time'&&!readOnly&&<button type="button" aria-controls="flight-departure_local_time"
+    onClick={()=>openDepartureTimePicker(departureTime.current)}
+    className="inline-flex min-h-11 items-center rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2">Choose departure time</button>}
    <p id={`flight-${field}-help`} className="text-sm text-zinc-600">{help}</p>{error(field)}
   </div>;
  }

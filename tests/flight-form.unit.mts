@@ -48,3 +48,34 @@ test('validation recovery retains bounded recipient IDs with picker feedback and
  form.set('recipient_ids',JSON.stringify([id]));
  assert.deepEqual(flightFormResult(state,form,{code:'created',flightId:id,recipientCount:1}).recipientIds,[]);
 });
+
+test('departure time control opens the native picker and keeps a typing fallback',async()=>{
+ const {openDepartureTimePicker}=await import('../lib/flights/time-picker.ts');
+ const calls:string[]=[];
+ const input={disabled:false,readOnly:false,value:'13:42:15',
+  focus(){calls.push('focus');},
+  showPicker(){assert.equal(this,input);calls.push('picker');},
+ };
+ openDepartureTimePicker(input);
+ assert.deepEqual(calls.splice(0),['focus','picker']);
+ assert.equal(input.value,'13:42:15');
+ openDepartureTimePicker({disabled:false,readOnly:false,focus:()=>calls.push('focus')});
+ openDepartureTimePicker({...input,showPicker(){throw new DOMException('No picker','NotSupportedError');}});
+ assert.deepEqual(calls.splice(0),['focus','focus']);
+ openDepartureTimePicker({...input,readOnly:true});
+ openDepartureTimePicker({...input,disabled:true});
+ assert.deepEqual(calls,[]);
+});
+
+test('posting validation retains the same departure time and timezone for either audience',()=>{
+ const form=new FormData();
+ form.set('departure_local_time','01:30:15');
+ form.set('departure_timezone','America/Los_Angeles');
+ for(const visibility of ['NETWORK','PRIVATE']){
+  form.set('visibility',visibility);
+  const state=flightFormResult(emptyFlightForm,form,{code:'invalid_input',fieldErrors:{departure_occurrence:'Choose an occurrence.'}});
+  assert.equal(state.values.departure_local_time,'01:30:15');
+  assert.equal(state.values.departure_timezone,'America/Los_Angeles');
+  assert.equal(state.values.visibility,visibility);
+ }
+});
