@@ -47,3 +47,20 @@ test('Flight Board navigation preserves the category and filters together',()=>{
  assert.equal(flightFeedHref({},undefined,'all'),'/dashboard/flights');
  assert.equal(readFlightFeedSearch({category:['posted','past']}).category,null);
 });
+
+test('board cards display a readable date and 12-hour time in the departure timezone',async()=>{
+ const {formatFlightBoardDeparture}=await import('../lib/flights/feed-view.ts');
+ assert.deepEqual(formatFlightBoardDeparture('2026-12-05T17:00:00.123456Z','America/Los_Angeles'),{
+  date:'Sat, Dec 5, 2026',time:'9:00 AM',zone:'PST (UTC-08:00)',
+ });
+ assert.deepEqual(formatFlightBoardDeparture('2026-12-05T07:59:15Z','America/Los_Angeles'),{
+  date:'Fri, Dec 4, 2026',time:'11:59:15 PM',zone:'PST (UTC-08:00)',
+ });
+ assert.equal(formatFlightBoardDeparture('2026-12-05T03:30:00Z','Asia/Kolkata')?.time,'9:00 AM');
+ assert.equal(formatFlightBoardDeparture('2026-12-05T03:30:00Z','Asia/Kolkata')?.zone,'India Standard Time (UTC+05:30)');
+ assert.equal(formatFlightBoardDeparture('2026-12-05T00:00:00Z','UTC')?.zone,'UTC');
+ assert.equal(formatFlightBoardDeparture('2030-11-03T08:30:00.123456Z','America/Los_Angeles')?.zone,'PDT (UTC-07:00)');
+ assert.equal(formatFlightBoardDeparture('2030-11-03T09:30:00.123456Z','America/Los_Angeles')?.zone,'PST (UTC-08:00)');
+ assert.equal(formatFlightBoardDeparture('invalid','UTC'),null);
+ assert.equal(formatFlightBoardDeparture('2026-12-05T17:00:00Z','Invalid/Zone'),null);
+});
