@@ -579,6 +579,9 @@ isOneToOne: false
 "publish_flight_with_photo":
 { Args: { "p_aircraft_description": string,"p_departure_airport": string,"p_departure_at": string,"p_departure_timezone": string,"p_destination_airport": string,"p_notes": string,"p_photo_upload_id": string,"p_pilot_places": number,"p_recipient_ids"?: (string)[],"p_visibility": Database["public"]['Enums']["flight_visibility"] }; Returns: string
                            },
+"publish_recurring_flights":
+{ Args: { "p_aircraft_description": string,"p_departure_airport": string,"p_departure_timezone": string,"p_departures_at": (string)[],"p_destination_airport": string,"p_notes": string,"p_photo_upload_id": string,"p_pilot_places": number,"p_recipient_ids"?: (string)[],"p_visibility": Database["public"]['Enums']["flight_visibility"] }; Returns: (string)[]
+                           },
 "read_invitation_confirmation_transport":
 { Args: { "p_lookup_digest": string,"p_origin": string }; Returns: Json
                            },

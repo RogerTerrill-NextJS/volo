@@ -2,12 +2,13 @@
 import {useActionState,useEffect,useRef,useState,type FormEvent} from 'react';
 import {duplicateFlightHref,emptyFlightForm,type FlightFormState} from '../../../../../lib/flights/form-state';
 import type {FlightField} from '../../../../../lib/flights/validation';
-import {validateFlightWithRecipients} from '../../../../../lib/flights/recipients';
+import {validateFlightPosting} from '../../../../../lib/flights/recipients';
 import RecipientPicker,{type SelectedPilot} from './recipient-picker';
 import {validateEditInput} from '../../../../../lib/flights/edit-input';
 import {openDepartureTimePicker} from '../../../../../lib/flights/time-picker';
 import {aircraftPhotoId,aircraftPhotoRequired,aircraftPhotoTypes,validAircraftPhoto} from '../../../../../lib/flights/aircraft-photo-input';
 import AircraftPhoto from '../aircraft-photo';
+import RecurrenceFields,{departureBasis,departureBasisFields,type ScheduleReview} from './recurrence-fields';
 
 const inputClass='w-full min-w-0 rounded-lg border border-zinc-300 bg-transparent px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2';
 type Feedback={fieldErrors:FlightFormState['fieldErrors'];message:string};
@@ -35,6 +36,9 @@ function VisibilityChoice({visibility,onChange,error}:{visibility:string;onChang
 export default function FlightForm({publish,edit,duplicate}:{publish:(previous:FlightFormState,form:FormData)=>Promise<FlightFormState>;edit?:{flightId:string;initial:FlightFormState;acceptedCount:number;photoAvailable?:boolean;visibility:'NETWORK'|'PRIVATE'};duplicate?:{sourceId:string;initial:FlightFormState}}){
  const permalink=edit?`/dashboard/flights/${edit.flightId}/edit`:duplicate?duplicateFlightHref(duplicate.sourceId):newFlightHref;
  const [state,action,pending]=useActionState(publish,edit?.initial??duplicate?.initial??emptyFlightForm,permalink);
+ const [recurring,setRecurring]=useState(false);
+ const [series,setSeries]=useState<{revision:number;review:ScheduleReview|null}>({revision:state.revision,review:null});
+ const review=series.revision===state.revision?series.review:null;
  const [audience,setAudience]=useState<{revision:number;visibility:string;selected:SelectedPilot[]}>({revision:state.revision,visibility:state.values.visibility??'',selected:state.recipientIds.map(user_id=>({user_id,display_name:`Selected pilot ${user_id}`,home_airport:''}))});
  // Keep only server-returned IDs after validation, with labels from our existing query results.
  if(audience.revision!==state.revision)setAudience({revision:state.revision,visibility:state.values.visibility??'',selected:state.recipientIds.map(user_id=>audience.selected.find(pilot=>pilot.user_id===user_id)??{user_id,display_name:`Selected pilot ${user_id}`,home_airport:''})});
@@ -75,14 +79,17 @@ export default function FlightForm({publish,edit,duplicate}:{publish:(previous:F
  useEffect(()=>{if(local)feedback.current?.focus();},[local]);
  function submit(event:FormEvent<HTMLFormElement>){
   if(pending||submitting.current||blocked){event.preventDefault();return;}
+  const fields=new FormData(event.currentTarget);
+  if(recurring&&(!review||review.basis!==departureBasis(fields))){
+   event.preventDefault();setLocal({fieldErrors:{series_dates:'Review the departure dates before posting.'},message:'Review the departure dates.'});return;
+  }
   if(!photo.uploadId&&(!edit?.photoAvailable||photo.file)){
    event.preventDefault();
    setLocal({fieldErrors:{aircraft_photo:photo.error??(photo.uploading?'Wait for the aircraft photo to finish uploading.':aircraftPhotoRequired)},message:'Check the aircraft photo.'});
    return;
   }
-  const fields=new FormData(event.currentTarget);
   const raw=Object.fromEntries([...fields].filter(([key])=>!key.startsWith('$ACTION_')));
-  const validated=edit?validateEditInput(raw):validateFlightWithRecipients(raw,Date.now(),true);
+  const validated=edit?validateEditInput(raw):validateFlightPosting(raw,Date.now(),true);
   if(!validated.ok){event.preventDefault();setLocal(validated);return;}
   if(edit&&'input' in validated&&validated.input.value.pilot_places<edit.acceptedCount){event.preventDefault();setLocal({fieldErrors:{pilot_places:'Capacity cannot be below the accepted pilot count.'},message:'Check the joining-pilot capacity.'});return;}
   submitting.current=true;setLocal(null);
@@ -115,7 +122,12 @@ export default function FlightForm({publish,edit,duplicate}:{publish:(previous:F
    {edit&&state.status==='updated'&&<a href={`/dashboard/flights/${edit.flightId}`} className="inline-flex min-h-11 items-center underline">View updated flight</a>}
   </div>
   {edit&&blocked&&<form action={permalink} method="get"><button type="submit" className="min-h-11 underline">{state.status==='updated'?'Edit this flight again':'Reload current flight'}</button></form>}
-  {!['created','updated'].includes(state.status)&&<form key={state.revision} action={action} onSubmit={submit} noValidate aria-busy={pending} className="space-y-6">
+  {!['created','updated'].includes(state.status)&&<form key={state.revision} action={action} onSubmit={submit} onInput={event=>{
+   const field=event.target;
+   if(review&&(field instanceof HTMLInputElement||field instanceof HTMLSelectElement)&&
+    departureBasisFields.includes(field.name))
+    setSeries({revision:state.revision,review:null});
+  }} noValidate aria-busy={pending} className="space-y-6">
    <fieldset disabled={pending||blocked} className="min-w-0 space-y-6 disabled:opacity-70">
     <legend className="sr-only">Flight details</legend>
     {edit?<><input type="hidden" name="flight_id" value={edit.flightId}/><input type="hidden" name="expected_updated_at" value={state.expectedUpdatedAt??edit.initial.expectedUpdatedAt}/></>:<><VisibilityChoice visibility={audience.visibility} onChange={visibility=>{setAudience({...audience,visibility,selected:visibility==='PRIVATE'?audience.selected:[]});setLocal(null);}} error={errors.visibility}/>{audience.visibility==='PRIVATE'&&<RecipientPicker selected={audience.selected} onChange={selected=>{setAudience({...audience,selected});setLocal(null);}} error={errors.recipient_ids}/>}</>}
@@ -135,6 +147,9 @@ export default function FlightForm({publish,edit,duplicate}:{publish:(previous:F
      </select>
      <p id="flight-departure_occurrence-help" className="text-sm text-zinc-600">When clocks move back, a local time can occur twice. If prompted, choose the earlier or later occurrence. Times skipped by a clock change cannot be posted.</p>{error('departure_occurrence')}
     </div>
+    {!edit&&<RecurrenceFields enabled={recurring} setEnabled={setRecurring} review={review}
+     setReview={next=>{setSeries({revision:state.revision,review:next});setLocal(null);}} error={errors.series_dates}/>}
+    {recurring&&review&&<input type="hidden" name="series_dates" value={JSON.stringify(review.dates)}/>}
     <div className="grid min-w-0 gap-6 sm:grid-cols-2">
     {input('aircraft_description','Aircraft','Enter the year, manufacturer, and model when known, in that order. Up to 500 characters.')}
     <div className="space-y-2">
@@ -173,7 +188,7 @@ export default function FlightForm({publish,edit,duplicate}:{publish:(previous:F
      <textarea id="flight-notes" name="notes" rows={5} defaultValue={state.values.notes??''} aria-invalid={errors.notes?true:undefined} aria-describedby={description('notes')} className={inputClass}/>
      <p id="flight-notes-help" className="text-sm text-zinc-600">Anything else joining pilots should know. Up to 2,000 characters.</p>{error('notes')}
     </div>
-    <button type="submit" disabled={pending||blocked||photo.uploading} className="w-full rounded-lg bg-zinc-900 px-4 py-3 font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-60">{edit?(pending?'Saving flight…':'Save changes'):pending?'Publishing flight…':duplicate?'Post flight':'Publish flight'}</button>
+    <button type="submit" disabled={pending||blocked||photo.uploading} className="w-full rounded-lg bg-zinc-900 px-4 py-3 font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-60">{edit?(pending?'Saving flight…':'Save changes'):recurring?(pending?'Publishing flights…':'Post flights'):pending?'Publishing flight…':duplicate?'Post flight':'Publish flight'}</button>
    </fieldset>
    <p role="status" className="text-sm empty:hidden">{pending?(edit?'Saving your flight. Please wait.':'Publishing your flight. Please wait.'):''}</p>
   </form>}
