@@ -2,6 +2,21 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {emptyFlightForm,flightFormResult} from '../lib/flights/form-state.ts';
 
+test('an owner can start a duplicate draft without copying dates, recipients or flight identity',async()=>{
+ const {getFlightDuplicate}=await import('../lib/flights/duplicate-query.ts');
+ const id='18300000-0000-4000-8000-000000000001',owner='18300000-0000-4000-8000-000000000002';
+ const flight={id,owner_id:owner,departure_airport:'KPAO',destination_airport:'KSQL',departure_at:'2030-11-03T09:30:00.000000Z',departure_timezone:'America/Los_Angeles',
+  departure_local_date:'2030-11-03',aircraft_description:'1972 Cessna 172L',pilot_places:3,visibility:'PRIVATE',notes:'Breakfast flight',status:'completed',isPast:true,isOwn:true,photoAvailable:true} as const;
+ const ports={detail:async()=>({status:'authorized',flight,pilot:null} as const),moderation:async()=>({status:'authorized',hidden:false} as const)};
+ assert.deepEqual(await getFlightDuplicate(id,owner,ports),{status:'authorized',sourceId:id,initial:{...emptyFlightForm,values:{
+  departure_airport:'KPAO',destination_airport:'KSQL',departure_local_time:'01:30',departure_timezone:'America/Los_Angeles',
+  aircraft_description:'1972 Cessna 172L',pilot_places:'3',visibility:'PRIVATE',notes:'Breakfast flight',
+ }}});
+ assert.deepEqual(await getFlightDuplicate(id,id,ports),{status:'missing'});
+ assert.deepEqual(await getFlightDuplicate(id,owner,{...ports,moderation:async()=>({status:'authorized',hidden:true})}),{status:'missing'});
+ assert.deepEqual(await getFlightDuplicate([id,id],owner,{...ports,detail:async()=>assert.fail('Invalid links cannot read the source')}),{status:'missing'});
+});
+
 test('aircraft labels format known year-first descriptions and preserve legacy details',async()=>{
  const {formatAircraftDescription}=await import('../lib/flights/aircraft-description.ts');
  for(const [description,expected] of [

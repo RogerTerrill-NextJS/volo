@@ -12,6 +12,7 @@ import {Suspense} from 'react';
 import IncomingRequests,{IncomingLoading} from './incoming-requests';
 import CancellationForm from './cancellation-form';
 import {getFlightModerationState} from '../../../../../lib/flights/moderation-state-query';
+import {duplicateFlightHref} from '../../../../../lib/flights/form-state';
 
 export const metadata:Metadata={title:'Flight detail | Volo',robots:{index:false,follow:false}};
 const linkClass='inline-flex min-h-11 w-fit items-center underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4';
@@ -63,6 +64,7 @@ export default async function FlightDetailPage({params,searchParams}:{params:Pro
   {moderation?.status==='authorized'&&moderation.hidden&&<section aria-labelledby="hidden-flight-notice" className="space-y-2 rounded-xl border border-zinc-300 p-4"><h2 id="hidden-flight-notice" className="text-xl font-semibold">Flight hidden by an administrator</h2><p>This post is no longer available to other pilots. Active requests are closed and further messages cannot be sent. Your retained post and permitted conversation history remain available.</p></section>}
   {moderation?.status==='unavailable'&&<p role="status">Moderation status is temporarily unavailable. Reload this page to check flight status.</p>}
   {result.flight.isOwn&&!result.flight.isPast&&result.flight.status==='open'&&<Link href={`/dashboard/flights/${result.flight.id}/edit`} prefetch={false} className={linkClass}>Edit flight</Link>}
+  {moderation?.status==='authorized'&&!moderation.hidden&&<Link href={duplicateFlightHref(result.flight.id)} prefetch={false} className={linkClass}>Duplicate flight</Link>}
   <FlightDetails flight={result.flight} pilot={result.pilot} ownerActions={result.flight.isOwn?<Suspense key={JSON.stringify(query.requestsAfter??null)} fallback={<IncomingLoading/>}><IncomingRequests flightId={result.flight.id} after={query.requestsAfter} connectionsAvailable={result.flight.status==='open'}/></Suspense>:undefined} joinerActions={!result.flight.isOwn?<>{connectionRequestId&&<Link href={`/dashboard/connections/${connectionRequestId}`} prefetch={false} className={linkClass}>{closedConnection?'View closed request':'View accepted connection'}</Link>}<InterestForm flightId={result.flight.id} mode={interest}/></>:undefined}/>
   {result.flight.isOwn&&<CancellationForm key={result.flight.id} flightId={result.flight.id} flightStatus={result.flight.status}/>}
  </AppShell>;

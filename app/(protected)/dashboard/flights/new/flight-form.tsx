@@ -1,6 +1,6 @@
 'use client';
 import {useActionState,useEffect,useRef,useState,type FormEvent} from 'react';
-import {emptyFlightForm,type FlightFormState} from '../../../../../lib/flights/form-state';
+import {duplicateFlightHref,emptyFlightForm,type FlightFormState} from '../../../../../lib/flights/form-state';
 import type {FlightField} from '../../../../../lib/flights/validation';
 import {validateFlightWithRecipients} from '../../../../../lib/flights/recipients';
 import RecipientPicker,{type SelectedPilot} from './recipient-picker';
@@ -14,6 +14,7 @@ type Feedback={fieldErrors:FlightFormState['fieldErrors'];message:string};
 type PhotoSelection={revision:number;file:File|null;preview:string|null;uploadId:string|null;uploading:boolean;error:string|null};
 const emptyPhoto=(revision:number):PhotoSelection=>({revision,file:null,preview:null,uploadId:null,uploading:false,error:null});
 const photoFormatHelp='Choose a non-animated JPEG, PNG, or WebP image up to 3 MB.';
+const newFlightHref='/dashboard/flights/new';
 
 function VisibilityChoice({visibility,onChange,error}:{visibility:string;onChange:(value:string)=>void;error?:string}){
  return <fieldset id="flight-visibility" tabIndex={-1} aria-invalid={error?true:undefined} aria-describedby={`flight-visibility-help${error?' flight-visibility-error':''}`} className="min-w-0 space-y-3 rounded-xl border border-zinc-200 p-4">
@@ -31,9 +32,9 @@ function VisibilityChoice({visibility,onChange,error}:{visibility:string;onChang
  </fieldset>;
 }
 
-export default function FlightForm({publish,edit}:{publish:(previous:FlightFormState,form:FormData)=>Promise<FlightFormState>;edit?:{flightId:string;initial:FlightFormState;acceptedCount:number;photoAvailable?:boolean;visibility:'NETWORK'|'PRIVATE'}}){
- const permalink=edit?`/dashboard/flights/${edit.flightId}/edit`:'/dashboard/flights/new';
- const [state,action,pending]=useActionState(publish,edit?.initial??emptyFlightForm,permalink);
+export default function FlightForm({publish,edit,duplicate}:{publish:(previous:FlightFormState,form:FormData)=>Promise<FlightFormState>;edit?:{flightId:string;initial:FlightFormState;acceptedCount:number;photoAvailable?:boolean;visibility:'NETWORK'|'PRIVATE'};duplicate?:{sourceId:string;initial:FlightFormState}}){
+ const permalink=edit?`/dashboard/flights/${edit.flightId}/edit`:duplicate?duplicateFlightHref(duplicate.sourceId):newFlightHref;
+ const [state,action,pending]=useActionState(publish,edit?.initial??duplicate?.initial??emptyFlightForm,permalink);
  const [audience,setAudience]=useState<{revision:number;visibility:string;selected:SelectedPilot[]}>({revision:state.revision,visibility:state.values.visibility??'',selected:state.recipientIds.map(user_id=>({user_id,display_name:`Selected pilot ${user_id}`,home_airport:''}))});
  // Keep only server-returned IDs after validation, with labels from our existing query results.
  if(audience.revision!==state.revision)setAudience({revision:state.revision,visibility:state.values.visibility??'',selected:state.recipientIds.map(user_id=>audience.selected.find(pilot=>pilot.user_id===user_id)??{user_id,display_name:`Selected pilot ${user_id}`,home_airport:''})});
@@ -109,7 +110,7 @@ export default function FlightForm({publish,edit}:{publish:(previous:FlightFormS
   <div ref={feedback} tabIndex={-1} role={message?(['created','updated'].includes(state.status)&&!local?'status':'alert'):undefined} className="space-y-3 break-words empty:hidden">
    {message&&<p>{message}</p>}
    {Object.keys(errors).length>0&&<ul className="list-disc space-y-2 pl-5">{Object.entries(errors).map(([field,text])=><li key={field}><a href={`#flight-${field}`} className="underline underline-offset-4">{text}</a></li>)}</ul>}
-   {state.status==='created'&&<><a href={`/dashboard/flights/${state.flightId}`} className="inline-flex min-h-11 items-center underline underline-offset-4">View published flight</a><p className="text-sm">Flight reference: <span className="break-all">{state.flightId}</span></p><a href={permalink} className="inline-block py-3 underline underline-offset-4">Post another flight</a></>}
+   {state.status==='created'&&<><a href={`/dashboard/flights/${state.flightId}`} className="inline-flex min-h-11 items-center underline underline-offset-4">View published flight</a><p className="text-sm">Flight reference: <span className="break-all">{state.flightId}</span></p><a href={newFlightHref} className="inline-block py-3 underline underline-offset-4">Post another flight</a></>}
    {state.status==='denied'&&<a href="/onboarding" className="inline-block py-3 underline underline-offset-4">Complete your profile</a>}
    {edit&&state.status==='updated'&&<a href={`/dashboard/flights/${edit.flightId}`} className="inline-flex min-h-11 items-center underline">View updated flight</a>}
   </div>
@@ -172,7 +173,7 @@ export default function FlightForm({publish,edit}:{publish:(previous:FlightFormS
      <textarea id="flight-notes" name="notes" rows={5} defaultValue={state.values.notes??''} aria-invalid={errors.notes?true:undefined} aria-describedby={description('notes')} className={inputClass}/>
      <p id="flight-notes-help" className="text-sm text-zinc-600">Anything else joining pilots should know. Up to 2,000 characters.</p>{error('notes')}
     </div>
-    <button type="submit" disabled={pending||blocked||photo.uploading} className="w-full rounded-lg bg-zinc-900 px-4 py-3 font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-60">{edit?(pending?'Saving flight…':'Save changes'):(pending?'Publishing flight…':'Publish flight')}</button>
+    <button type="submit" disabled={pending||blocked||photo.uploading} className="w-full rounded-lg bg-zinc-900 px-4 py-3 font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-60">{edit?(pending?'Saving flight…':'Save changes'):pending?'Publishing flight…':duplicate?'Post flight':'Publish flight'}</button>
    </fieldset>
    <p role="status" className="text-sm empty:hidden">{pending?(edit?'Saving your flight. Please wait.':'Publishing your flight. Please wait.'):''}</p>
   </form>}
