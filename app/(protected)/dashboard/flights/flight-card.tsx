@@ -38,6 +38,8 @@ export default function FlightCard({flight,past}:{flight:FeedFlight;past:boolean
      </dd>
     </div>
    </dl>
+   {flight.isOwn&&!past&&<Link href={`/dashboard/flights/${flight.id}/edit`} prefetch={false}
+    className="inline-flex min-h-11 items-center rounded-lg border border-zinc-300 px-3 font-medium focus-visible:outline-2 focus-visible:outline-offset-2">Edit flight</Link>}
    {!past&&<p className="text-sm text-zinc-600">{flight.visibility==='PRIVATE'?'Visible to the posting pilot and selected pilots.':'Visible to all active Volo members.'}</p>}
   </article>
  </li>;

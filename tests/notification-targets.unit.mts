@@ -5,7 +5,7 @@ const id=(n:number)=>`22200000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const viewer=id(1),notice=id(50),request=id(60),message=id(70),flight=id(80),thread=id(90),member={userId:viewer,role:'member' as const};
 const ports=(event='request_received'):DestinationPorts=>({access:async()=>({status:'authorized',member}),notification:async()=>({id:notice,recipient_id:viewer,event_type:event,request_id:event==='message_received'?null:request,message_id:event==='message_received'?message:null}),request:async()=>({id:request,flight_id:flight}),message:async()=>({id:message,conversation_id:thread})});
 test('each event maps only its validated source reference to a fixed existing destination',async()=>{
- for(const [event,href] of [['request_received',`/dashboard/flights/${flight}#incoming-heading`],['request_accepted',`/dashboard/connections/${request}`],['message_received',`/messages/${thread}`]]){
+ for(const [event,href] of [['request_received',`/dashboard/flights/${flight}#incoming-heading`],['request_accepted',`/dashboard/connections/${request}`],['flight_updated',`/dashboard/flights/${flight}`],['message_received',`/messages/${thread}`]]){
   const r=await getNotificationDestination(notice,ports(event));assert.deepEqual(r,{status:'authorized',href});
  }
 });
