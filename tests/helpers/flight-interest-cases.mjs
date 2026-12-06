@@ -681,6 +681,47 @@ export async function verifyFlightInterest({stack,app,scenario}){
    await editMode('disable:'+accounts.owner.id);try{assert.match(await edit(id,{notes:'Revoked owner'},{formHtml:html}),/could not be verified|Access denied/);assert.deepEqual((await checked(admin.from('flights').select('*').eq('id',id)))[0],before);}finally{await editMode('off');await stack.setMembership(accounts.owner.id,{role:'member',status:'active'});}
    const closed=await newFlight({status:'cancelled'});assert.ok(!(await editPage(closed)).html.includes('name="expected_updated_at"'));
   });
+  await checkScenario('accepted_pilots_get_one_notification_per_significant_edit',async()=>{
+   const id=await newFlight({departure_airport:'KMYF',pilot_places:2,notes:'Original briefing'});
+   const editHref='/dashboard/flights/'+id+'/edit';
+   const board='/dashboard/flights?category=posted&departureAirport=KMYF&destinationAirport=KSQL';
+   const ownedBoard=await(await app.request(board,{session:sessions.owner})).text();
+   assert.ok(ownedBoard.includes('href="'+editHref+'"'),'Owners can edit directly from their Flight Board cards');
+   const otherBoard=await(await app.request('/dashboard/flights?departureAirport=KMYF&destinationAirport=KSQL',{session:sessions.pilot})).text();
+   assert.ok(otherBoard.includes('href="/dashboard/flights/'+id+'"'));
+   assert.ok(!otherBoard.includes(editHref));
+   expectCode(await invoke('pilot',id),'submitted');
+   expectCode(await invoke('other',id),'submitted');
+   const requests=(await rows()).filter(row=>row.flight_id===id);
+   const accepted=requests.find(row=>row.requester_id===accounts.pilot.id);
+   await checked(admin.from('flight_requests').update({status:'accepted'}).eq('id',accepted.id));
+   const notices=label=>checked(clients[label].from('notifications').select('id,request_id,read_at').in('request_id',requests.map(row=>row.id)).eq('event_type','flight_updated'));
+   const formHtml=(await editPage(id)).html;
+   const changes={notes:'New purpose and briefing',pilot_places:'3'};
+   assert.match(await edit(id,changes,{formHtml}),/Upload an aircraft photo/);
+   assert.deepEqual(await notices('pilot'),[],'Failed photo validation rolls back the edit and its notices');
+   const aircraft_photo=await app.uploadFlightPhoto(sessions.owner);
+   assert.match(await edit(id,{...changes,aircraft_photo},{formHtml}),/Flight updated/);
+   const [notice,...others]=await notices('pilot');
+   assert.ok(notice);assert.equal(notice.request_id,accepted.id,'Notice references the accepted request');assert.equal(notice.read_at,null,'Notice starts unread');
+   assert.deepEqual(others,[]);
+   assert.match(await edit(id,{...changes,aircraft_photo},{formHtml}),/Flight updated/);
+   assert.deepEqual(await notices('pilot'),[notice],'Identical retries keep the same notice');
+   assert.deepEqual(await notices('other'),[],'Pending participants do not get accepted-pilot notifications');
+   assert.deepEqual(await notices('owner'),[]);
+   const notifications=await(await app.request('/notifications',{session:sessions.pilot})).text();
+   assert.match(notifications,/Flight details updated/);assert.ok(!notifications.includes(changes.notes));
+   const target=await app.request('/notifications/'+notice.id,{session:sessions.pilot});
+   const href='/dashboard/flights/'+id;
+   const redirect=target.headers.get('location');
+   const targetHtml=await target.text();
+   if(redirect)assert.equal(redirect,href);
+   else assert.ok(targetHtml.includes('url='+href)||targetHtml.includes('NEXT_REDIRECT;replace;'+href+';'),'Streamed update notice opens the flight');
+   assert.match(await edit(id,{aircraft_description:'A materially different aircraft'}),/Cancel and repost/);
+   assert.deepEqual(await notices('pilot'),[notice],'Rejected material changes do not generate notices');
+   assert.match(await edit(id,{pilot_places:'2'}),/Flight updated/);
+   assert.equal((await notices('pilot')).length,2,'A later capacity change creates its own notice');
+  });
   await checkScenario('edit_stale_material_and_capacity_changes_require_reload_without_overwrite',async()=>{
    const id=await newFlight({pilot_places:2}),html=(await editPage(id)).html;assert.match(await edit(id,{notes:'Winning note',aircraft_photo:await app.uploadFlightPhoto(sessions.owner)},{formHtml:html}),/Flight updated/);const winner=(await checked(admin.from('flights').select('*').eq('id',id)))[0];assert.match(await edit(id,{notes:'Stale loser'},{formHtml:html}),/changed after you opened/);assert.deepEqual((await checked(admin.from('flights').select('*').eq('id',id)))[0],winner);
    expectCode(await invoke('pilot',id),'submitted');const record=(await rows()).find(r=>r.flight_id===id),fresh=(await editPage(id)).html;await editMode('accept:'+record.id);try{assert.match(await edit(id,{aircraft_description:'Unauthorized changed aircraft'},{formHtml:fresh}),/Cancel and repost/);}finally{await editMode('off');}

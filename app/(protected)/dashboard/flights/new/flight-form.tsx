@@ -184,9 +184,9 @@ export default function FlightForm({publish,edit,duplicate}:{publish:(previous:F
     </div>
     {input('pilot_places','Joining-pilot places','Number of available pilot places, excluding you. Enter a whole number greater than zero.','number')}
     <div className="space-y-2">
-     <label htmlFor="flight-notes" className="block text-sm font-medium">Notes (optional)</label>
+     <label htmlFor="flight-notes" className="block text-sm font-medium">{edit?'Flight purpose and comments (optional)':'Notes (optional)'}</label>
      <textarea id="flight-notes" name="notes" rows={5} defaultValue={state.values.notes??''} aria-invalid={errors.notes?true:undefined} aria-describedby={description('notes')} className={inputClass}/>
-     <p id="flight-notes-help" className="text-sm text-zinc-600">Anything else joining pilots should know. Up to 2,000 characters.</p>{error('notes')}
+     <p id="flight-notes-help" className="text-sm text-zinc-600">{edit&&edit.acceptedCount>0?'Accepted pilots are notified when you change these details or the joining-pilot capacity. ':'Anything else joining pilots should know. '}Up to 2,000 characters.</p>{error('notes')}
     </div>
     <button type="submit" disabled={pending||blocked||photo.uploading} className="w-full rounded-lg bg-zinc-900 px-4 py-3 font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-60">{edit?(pending?'Saving flight…':'Save changes'):recurring?(pending?'Publishing flights…':'Post flights'):pending?'Publishing flight…':duplicate?'Post flight':'Publish flight'}</button>
    </fieldset>

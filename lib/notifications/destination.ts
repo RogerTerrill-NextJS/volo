@@ -30,11 +30,12 @@ export async function getNotificationDestination(id:unknown,ports:DestinationPor
  const notice=record(raw);if(notice.recipient_id!==viewer)return {status:'missing'};
  if(notice.id!==target)return fail();
  let href:string;
- if(notice.event_type==='request_received'||notice.event_type==='request_accepted'){
+ if(notice.event_type==='request_received'||notice.event_type==='request_accepted'||notice.event_type==='flight_updated'){
   if(typeof notice.request_id!=='string'||!uuid.test(notice.request_id)||notice.message_id!==null)return fail();
   const source=await ports.request(notice.request_id);if(source===null)return {status:'missing'};
   const request=record(source);if(request.id!==notice.request_id||typeof request.flight_id!=='string'||!uuid.test(request.flight_id))return fail();
-  href=notice.event_type==='request_received'?`/dashboard/flights/${request.flight_id}#incoming-heading`:`/dashboard/connections/${notice.request_id}`;
+  href=notice.event_type==='request_accepted'?`/dashboard/connections/${notice.request_id}`
+   :`/dashboard/flights/${request.flight_id}${notice.event_type==='request_received'?'#incoming-heading':''}`;
  }else if(notice.event_type==='message_received'){
   if(typeof notice.message_id!=='string'||!uuid.test(notice.message_id)||notice.request_id!==null)return fail();
   const source=await ports.message(notice.message_id);if(source===null)return {status:'missing'};

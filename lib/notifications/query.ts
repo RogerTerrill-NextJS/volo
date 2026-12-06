@@ -2,7 +2,7 @@ import 'server-only';
 import type {AccessResult} from '../auth/access.ts';
 import {messageInstant as instant,messageUuid as uuid} from '../messages/validation.ts';
 export type NotificationCursor={createdAt:string;id:string};
-export type NotificationItem={id:string;eventType:'request_received'|'request_accepted'|'message_received';createdAt:string;readAt:string|null};
+export type NotificationItem={id:string;eventType:'request_received'|'request_accepted'|'message_received'|'flight_updated';createdAt:string;readAt:string|null};
 export type NotificationResult={status:'authorized';rows:NotificationItem[];nextCursor:string|null}|{[S in 'unauthenticated'|'forbidden'|'unavailable'|'invalid']:{status:S}}['unauthenticated'|'forbidden'|'unavailable'|'invalid'];
 export type NotificationPorts={access:()=>Promise<AccessResult>;rows:(cursor:NotificationCursor|null)=>Promise<unknown>};
 const fail=():never=>{throw Error('Notifications unavailable');};
@@ -23,7 +23,7 @@ export async function listNotifications(after:unknown=null,ports:NotificationPor
  const data=await ports.rows(cursor);if(!Array.isArray(data)||data.length>21)return fail();
  const rows:NotificationItem[]=data.map(value=>{
   if(!value||typeof value!=='object'||Array.isArray(value))return fail();const r=value as Record<string,unknown>,createdAt=instant(r.created_at),readAt=r.read_at===null?null:instant(r.read_at);
-  if(typeof r.id!=='string'||!uuid.test(r.id)||r.recipient_id!==viewer||!createdAt||!['request_received','request_accepted','message_received'].includes(r.event_type as string)||(r.read_at!==null&&(!readAt||readAt<createdAt)))return fail();
+  if(typeof r.id!=='string'||!uuid.test(r.id)||r.recipient_id!==viewer||!createdAt||!['request_received','request_accepted','message_received','flight_updated'].includes(r.event_type as string)||(r.read_at!==null&&(!readAt||readAt<createdAt)))return fail();
   return {id:r.id,eventType:r.event_type as NotificationItem['eventType'],createdAt,readAt};
  });
  let previous=cursor;for(const row of rows){if(previous&&!(row.createdAt<previous.createdAt||(row.createdAt===previous.createdAt&&row.id<previous.id)))return fail();previous=row;}
