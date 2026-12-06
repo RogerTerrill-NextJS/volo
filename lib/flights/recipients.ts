@@ -1,7 +1,8 @@
 import {validateFlightForCreation,type FlightField,type FlightFields} from './validation.ts';
 import {aircraftPhotoId,aircraftPhotoRejected} from './aircraft-photo-input.ts';
-export type PostingField=FlightField|'recipient_ids'|'aircraft_photo';
-export type PostingValidation={ok:true;value:FlightFields;recipientIds:string[];photoUploadId?:string}|{ok:false;fieldErrors:Partial<Record<PostingField,string>>;message:string};
+import {resolveFlightDates} from './recurrence.ts';
+export type PostingField=FlightField|'recipient_ids'|'aircraft_photo'|'series_dates';
+export type PostingValidation={ok:true;value:FlightFields;recipientIds:string[];photoUploadId?:string;departures?:string[]}|{ok:false;fieldErrors:Partial<Record<PostingField,string>>;message:string};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function parseRecipientIds(input:unknown):string[]|null{
  if(input===undefined)return [];
@@ -25,6 +26,21 @@ export function validateFlightWithRecipients(raw:unknown,now:number=Date.now(),r
  if(photo!==undefined&&photo!==''&&!photoUploadId)return {ok:false,fieldErrors:{aircraft_photo:aircraftPhotoRejected},message:'Check the aircraft photo.'};
  return {...result,recipientIds,...(photoUploadId?{photoUploadId}:{})};
 }
+
+export function validateFlightPosting(raw:unknown,now=Date.now(),requirePrivateRecipients=false):PostingValidation{
+ if(!raw||typeof raw!=='object'||!Object.hasOwn(raw,'series_dates'))
+  return validateFlightWithRecipients(raw,now,requirePrivateRecipients);
+ const {series_dates:serialized,...fields}=raw as Record<string,unknown>;
+ let dates:unknown;
+ if(typeof serialized==='string'&&serialized.length<=payloadLimit){
+  try{dates=JSON.parse(serialized);}catch{/* Report malformed dates below. */}
+ }
+ const resolved=resolveFlightDates(dates,fields.departure_local_time,fields.departure_timezone,fields.departure_occurrence,now);
+ if('error' in resolved)return {ok:false,fieldErrors:{series_dates:resolved.error},message:'Review the departure dates.'};
+ const shared=validateFlightWithRecipients({...fields,departure_local_date:(dates as string[])[0]},now,requirePrivateRecipients);
+ return shared.ok?{...shared,departures:resolved.departures}:shared;
+}
+const payloadLimit=1024;
 export function parseRecipientChange(raw:unknown):{flightId:string;recipientId:string}|null{
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||![Object.prototype,null].includes(Object.getPrototypeOf(raw)))return null;
  const input=raw as Record<string,unknown>;

@@ -241,6 +241,34 @@ export async function verifyFlightCreation({stack,app,scenario,feedOnly=false}){
         assert.deepEqual(await rows(),before);assert.equal(await calls(),beforeCalls,'Invalid visibility never reaches creation RPC');
       }
     });
+    await scenario('recurring_flights_use_local_dates_and_independent_private_occurrences',async()=>{
+      const before=await rows();
+      const dates=['2030-03-09','2030-03-10'];
+      const selected=JSON.stringify([accounts.admin.id]);
+      const common={visibility:'PRIVATE',recipient_ids:selected,departure_local_date:dates[0],
+        departure_timezone:'America/Los_Angeles',series_dates:JSON.stringify(dates)};
+      const rejected=await invoke('member',{...common,departure_local_time:'02:30'},{page:true,transport:'native'});
+      assert.ok(rejected.text.includes('2030-03-10 has no departure at that local time'));
+      assert.deepEqual(await rows(),before);
+      const published=await invoke('member',{...common,departure_local_time:'10:00'},{page:true,transport:'native',withPhoto:true});
+      assert.ok(published.text.includes('2 flights published.'));
+      const added=(await rows()).filter(row=>!before.some(old=>old.id===row.id)).sort((a,b)=>a.departure_at.localeCompare(b.departure_at));
+      assert.deepEqual(added.map(flight=>new Date(flight.departure_at).toISOString()),['2030-03-09T18:00:00.000Z','2030-03-10T17:00:00.000Z']);
+      for(const flight of added){
+        assert.equal(flight.owner_id,accounts.member.id);assert.equal(flight.visibility,'PRIVATE');
+        assert.deepEqual(await checked(admin.from('flight_recipients').select('user_id').eq('flight_id',flight.id)),[{user_id:accounts.admin.id}]);
+        assert.equal((await app.request('/api/flights/'+flight.id+'/aircraft-photo',{session:sessions.admin})).status,200);
+        assert.equal((await app.request('/api/flights/'+flight.id+'/aircraft-photo',{session:sessions.noProfile})).status,404);
+      }
+      await checked(admin.from('flight_requests').insert({flight_id:added[0].id,requester_id:accounts.admin.id,introductory_note:'First departure only'}));
+      assert.deepEqual(await checked(admin.from('flight_requests').select('id').eq('flight_id',added[1].id)),[]);
+      const invalidArgs={p_departure_airport:'KPAO',p_destination_airport:'KSQL',p_departure_timezone:'UTC',
+        p_departures_at:['2030-03-09T10:00:00Z','2030-03-10T11:00:00Z'],p_aircraft_description:'C172',
+        p_pilot_places:2,p_notes:'',p_visibility:'NETWORK',p_photo_upload_id:await app.uploadFlightPhoto(sessions.member)};
+      const beforeInvalid=await rows();
+      assert.equal((await clients.member.rpc('publish_recurring_flights',invalidArgs).retry(false)).error?.code,'22023');
+      assert.deepEqual(await rows(),beforeInvalid);
+    });
     await scenario('flight_picker_private_requires_selection_and_recovers_invalid_selection',async()=>{
       for(const transport of ['native','fetched'])for(const recipient_ids of [undefined,'[]',JSON.stringify([accounts.disabled.id])]){
         const before=await rows(),beforeCalls=await calls();
