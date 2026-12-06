@@ -25,6 +25,25 @@ export async function verifyRecipientSelection({stack,app,scenario,accounts,sess
   assert.ok(result.rows.every(row=>row.user_id!==owner&&row.user_id!==accounts.disabled.id));
   assert.ok(result.rows.every(row=>Object.keys(row).sort().join(',')==='display_name,home_airport,photoAvailable,user_id'));
  });
+ await scenario('recipient_filters_match_directory_labels_and_keep_candidate_access_rules',async()=>{
+  const labels={certificates:['Private Pilot Airplane'],ratings:['Instrument Airplane']};
+  await checked(admin.from('profiles').update(labels).in('user_id',[owner,target,accounts.disabled.id]));
+  const search=async criteria=>{
+   const route='/api/recipient-candidates?'+new URLSearchParams(criteria);
+   return JSON.parse(await text(await app.request(route,{session:sessions.member})));
+  };
+  for(const searchTerm of ['owned create','kPaO']){
+   const result=await search({search:searchTerm,certificate:'  PRIVATE   Pilot ',rating:'instrument'});
+   assert.equal(result.status,'authorized');
+   assert.deepEqual(result.rows.map(row=>row.user_id),[target]);
+   assert.equal(Object.keys(result.rows[0]).sort().join(','),'display_name,home_airport,photoAvailable,user_id');
+  }
+  for(const criteria of [{search:'KSQL',certificate:'Private pilot',rating:'instrument'},
+    {search:'KPAO',certificate:'commercial',rating:'instrument'},{search:'KPAO',certificate:'Private pilot',rating:'multiengine'}]){
+   assert.deepEqual(await search(criteria),{status:'authorized',rows:[],nextCursor:null});
+  }
+  assert.equal((await search({rating:'x'.repeat(81)})).status,'invalid');
+ });
  await scenario('recipient_atomic_create_validates_every_identity_and_rolls_back',async()=>{
   const aircraft_photo=await app.uploadFlightPhoto(sessions.member);
   for(const ids of [[target,accounts.disabled.id],[owner],[target,target],['private-canary'],[accounts.absent.id]]){

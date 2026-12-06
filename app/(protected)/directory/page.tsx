@@ -4,16 +4,13 @@ import Form from 'next/form';
 import {redirect} from 'next/navigation';
 import {Suspense} from 'react';
 import {getPageAccess} from '../../../lib/auth/page-access';
-import {normalizeDirectoryCriteria,type DirectoryCriteria} from '../../../lib/profiles/directory-search';
+import {directoryInputMaxUnits,directoryPilotFilters,normalizeDirectoryCriteria,type DirectoryCriteria} from '../../../lib/profiles/directory-search';
 import {listDirectoryProfiles} from '../../../lib/profiles/directory-query';
 import AppShell from '../_components/app-shell';
 import AccessState from '../_components/access-state';
 import PilotCard from './pilot-card';
 
 export const metadata:Metadata={title:'Pilot directory | Volo',description:'Meet pilots in the Volo network.',robots:{index:false,follow:false}};
-// HTML limits count UTF-16 units; allow room for 80 supplementary characters.
-// The server independently enforces the 80-code-point limit for every criterion.
-const inputMaxUnits=160;
 const linkClass='inline-flex min-h-11 items-center rounded-lg px-4 py-2 font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4';
 
 function DirectoryLoading(){
@@ -90,14 +87,14 @@ export default async function DirectoryPage({searchParams}:{searchParams:Promise
   <Form action="/directory" prefetch={false} className="space-y-5">
    <div className="space-y-3">
     <label htmlFor="directory-search" className="block text-sm font-medium">Name or home airport</label>
-    <input key={term} id="directory-search" name="q" type="search" maxLength={inputMaxUnits} defaultValue={term} aria-describedby="directory-search-hint" className="min-h-11 w-full min-w-0 rounded-lg border border-zinc-400 bg-transparent px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-4"/>
+    <input key={term} id="directory-search" name="q" type="search" maxLength={directoryInputMaxUnits} defaultValue={term} aria-describedby="directory-search-hint" className="min-h-11 w-full min-w-0 rounded-lg border border-zinc-400 bg-transparent px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-4"/>
     <p id="directory-search-hint" className="text-sm text-zinc-600">Search by part of a pilot’s name or home airport identifier.</p>
    </div>
    <fieldset className="grid min-w-0 gap-4 sm:grid-cols-3" aria-describedby="directory-filter-hint">
     <legend className="mb-3 text-sm font-semibold">Pilot filters</legend>
-    {([['certificate','Certificate'],['rating','Rating'],['aircraft','Aircraft access']] as const).map(([field,label])=><div key={field} className="min-w-0 space-y-2">
+    {([...directoryPilotFilters,['aircraft','Aircraft access']] as const).map(([field,label])=><div key={field} className="min-w-0 space-y-2">
      <label htmlFor={`directory-${field}`} className="block text-sm font-medium">{label}</label>
-     <input key={normalized[field]??''} id={`directory-${field}`} name={field} type="text" maxLength={inputMaxUnits} defaultValue={normalized[field]??''} className="min-h-11 w-full min-w-0 rounded-lg border border-zinc-400 bg-transparent px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-4"/>
+     <input key={normalized[field]??''} id={`directory-${field}`} name={field} type="text" maxLength={directoryInputMaxUnits} defaultValue={normalized[field]??''} className="min-h-11 w-full min-w-0 rounded-lg border border-zinc-400 bg-transparent px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-4"/>
     </div>)}
    </fieldset>
    <p id="directory-filter-hint" className="text-sm text-zinc-600">Match part of a self-reported label or aircraft description. Pilots must match every populated field. Missing details do not match an active filter. Use up to 80 characters per field.</p>

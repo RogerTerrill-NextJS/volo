@@ -113,6 +113,10 @@ export async function verifyFlightCreation({stack,app,scenario,feedOnly=false}){
       assert.match(text,/<input(?=[^>]*name="departure_local_date")(?=[^>]*type="date")(?=[^>]*value="2030-11-03")[^>]*>/,'Native validation failure retains the exact calendar date');
       assert.match(text,/<input(?=[^>]*name="departure_local_time")(?=[^>]*type="time")(?=[^>]*step="60")(?=[^>]*value="01:30")[^>]*>/,'Native validation recovery displays departure time at minute precision');
       assert.ok(text.includes('flight-departure_occurrence-error'));
+      assert.match(text,/<input(?=[^>]*id="flight-recipient-certificate")(?=[^>]*type="text")[^>]*>/);
+      assert.match(text,/<input(?=[^>]*id="flight-recipient-rating")(?=[^>]*type="text")[^>]*>/);
+      assert.match(text,/<button[^>]*type="button"[^>]*>Apply filters<\/button>/);
+      assert.match(text,/<button[^>]*type="button"[^>]*>Clear filters<\/button>/);
       assert.ok(text.includes('aria-invalid="true"'));assert.ok(text.includes('role="alert"'));
       const selected=[...text.matchAll(/<input\b[^>]*>/g)].find(match=>match[0].includes('name="visibility"')&&match[0].includes('value="PRIVATE"'))?.[0];
       assert.match(selected??'',/checked/,'Native validation failure preserves PRIVATE choice');
