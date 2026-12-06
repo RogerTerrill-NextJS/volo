@@ -9,6 +9,7 @@ import {openDepartureTimePicker} from '../../../../../lib/flights/time-picker';
 import {aircraftPhotoId,aircraftPhotoRequired,aircraftPhotoTypes,validAircraftPhoto} from '../../../../../lib/flights/aircraft-photo-input';
 import AircraftPhoto from '../aircraft-photo';
 import RecurrenceFields,{departureBasis,departureBasisFields,type ScheduleReview} from './recurrence-fields';
+import FlightDateInput from './flight-date-input';
 
 const inputClass='w-full min-w-0 rounded-lg border border-zinc-300 bg-transparent px-3 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2';
 type Feedback={fieldErrors:FlightFormState['fieldErrors'];message:string};
@@ -101,11 +102,14 @@ export default function FlightForm({publish,edit,duplicate}:{publish:(previous:F
   const value=state.values[field]??'';
   return <div className="min-w-0 space-y-2">
    <label htmlFor={`flight-${field}`} className="block text-sm font-medium">{label} (required)</label>
-   <input ref={type==='time'?departureTime:undefined} id={`flight-${field}`} name={field} type={type} required readOnly={readOnly} defaultValue={type==='time'?value.slice(0,5):value} autoComplete="off"
+   {type==='date'?<FlightDateInput id={`flight-${field}`} name={field} defaultValue={value} required readOnly={readOnly}
+    label="Choose departure date" className={inputClass} invalid={Boolean(errors[field])} describedBy={description(field)}
+    onDateSelected={()=>{if(review)setSeries({revision:state.revision,review:null});}}/>
+   :<input ref={type==='time'?departureTime:undefined} id={`flight-${field}`} name={field} type={type} required readOnly={readOnly} defaultValue={type==='time'?value.slice(0,5):value} autoComplete="off"
     autoCapitalize={field.endsWith('airport')?'characters':'off'} step={type==='time'?'60':type==='number'?'1':undefined} min={type==='number'?'1':undefined} max={type==='number'?'2147483647':undefined}
     inputMode={type==='number'?'numeric':undefined} list={field==='departure_timezone'?'flight-timezones':undefined}
     placeholder={field==='departure_timezone'?'America/Los_Angeles':field.endsWith('airport')?'KPAO':field==='aircraft_description'?'1972 Cessna 172L':undefined}
-    aria-invalid={errors[field]?true:undefined} aria-describedby={description(field)} className={inputClass}/>
+    aria-invalid={errors[field]?true:undefined} aria-describedby={description(field)} className={inputClass}/>}
    {type==='time'&&!readOnly&&<button type="button" aria-controls="flight-departure_local_time"
     onClick={()=>openDepartureTimePicker(departureTime.current)}
     className="inline-flex min-h-11 items-center rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2">Choose departure time</button>}

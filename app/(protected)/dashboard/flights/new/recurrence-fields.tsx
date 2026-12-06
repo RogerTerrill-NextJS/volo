@@ -1,6 +1,7 @@
 'use client';
 import {useState} from 'react';
 import {generateFlightDates,maxFlightOccurrences,resolveFlightDates,type FlightPattern} from '../../../../../lib/flights/recurrence';
+import FlightDateInput from './flight-date-input';
 
 const patterns:Record<FlightPattern,string>={
  daily:'Daily',weekly:'Weekly',biweekly:'Every two weeks',monthly:'Monthly on the starting day',
@@ -66,7 +67,9 @@ export default function RecurrenceFields({enabled,setEnabled,review,setReview,er
      onChange={event=>setEndMode(event.currentTarget.value as 'count'|'date')}>
      <option value="count">A number of flights</option><option value="date">An end date</option>
     </select></label>
-    {endMode==='date'?<label className="grid gap-1">End date<input className={control} type="date" id="schedule_end"/></label>
+    {endMode==='date'?<div className="grid gap-1"><label htmlFor="schedule_end">End date</label>
+     <FlightDateInput className={`${control} w-full`} id="schedule_end" label="Choose end date"
+      onDateSelected={()=>{setReview(null);setMessage('');}}/></div>
      :<label className="grid gap-1">Number of flights<input className={control} type="number" id="schedule_count" min={1} max={maxFlightOccurrences} defaultValue={4}/></label>}
    </>}
    <button type="button" onClick={event=>preview(event.currentTarget.form)}
