@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { getPageAccess } from "../../../lib/auth/page-access";
+import { getOwnPilotApplication } from "../../../lib/auth/pilot-application";
 import AppShell from "../_components/app-shell";
 import AccessState from "../_components/access-state";
 import Link from '../../_components/progress-link';
@@ -12,6 +14,11 @@ export const metadata: Metadata = {
 
 export default async function DashboardPage() {
   const access = await getPageAccess();
+  if (access.status === "forbidden") {
+    const application = await getOwnPilotApplication();
+    if (application.status === "found") redirect('/account/application?from=dashboard');
+    if (application.status === "unavailable") return <AccessState status="unavailable" />;
+  }
   if (access.status !== "authorized") return <AccessState status={access.status} />;
   const profile=await getOwnProfileStatus(access.member);
 

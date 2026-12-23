@@ -47,7 +47,7 @@ const expectedMigrationVersions = [
   '20261027010000', '20261028010000', '20261029010000', '20261030010000',
   '20261031010000', '20261101010000', '20261102010000', '20261103010000',
   '20261104010000', '20261105010000', '20261106010000', '20261203010000',
-  '20261203020000', '20261203030000', '20261203040000', '20261204010000', '20261205010000', '20261206010000',
+  '20261203020000', '20261203030000', '20261203040000', '20261204010000', '20261205010000', '20261206010000', '20261222010000',
 ];
 function ownership() {
   assert.equal(run('docker',['inspect','--format','{{ index .Config.Labels "com.supabase.cli.project" }}',container],{quiet:true}),'volo','Unexpected database owner');
@@ -237,7 +237,7 @@ async function redemptionRace(kind) {
     const redeem=`select public.redeem_invitation('${invitation}',1,'${authority}',repeat('d',64),'${subject}','${email}','${authSession}','${origin}')->>'code';`;
     const renew=`select public.reserve_invitation_resend('${operation}','${invitation}',1,'${admin}')->>'code';`;
     const expire=`update public.invitation_setup_authorizations set created_at=now()-interval '31 minutes',expires_at=now()-interval '1 minute' where id='${authority}';`;
-    const snapshot=`select json_build_object('invitation',(select to_jsonb(i) from public.invitations i where id='${invitation}'),'membership',(select to_jsonb(m) from public.memberships m where user_id='${subject}'));`;
+    const snapshot=`select json_build_object('invitation',(select to_jsonb(i) from public.invitations i where id='${invitation}'),'membership',(select to_jsonb(m) from public.memberships m where user_id='${subject}'),'application',(select to_jsonb(a) from public.pilot_applications a where user_id='${subject}'));`;
     if(kind==='cleanup_first')sql(expire);
     // Cleanup's initial scan must see a committed expiry. Redeem while valid,
     // then hold its transaction across that expiry before starting cleanup.
@@ -254,18 +254,19 @@ async function redemptionRace(kind) {
     first.child.stdin.end(kind==='rollback'?'rollback;\n':'commit;\n');
     const winner=await first.done,loser=await second.done;
     assert.equal(winner.code,0,'First transaction failed');assert.equal(loser.code,0,'Competing operation failed');
-    const expected={retry:'already_redeemed',rollback:'redeemed',redeem_renew:'stale',renew_first:'conflict',cleanup_first:'conflict',redeem_cleanup:''};
+    const expected={retry:'application_ready',rollback:'application_ready',redeem_renew:'stale',renew_first:'conflict',cleanup_first:'conflict',redeem_cleanup:''};
     assert.equal(loser.stdout.trim(),expected[kind]);
     if(kind==='renew_first'||kind==='cleanup_first'){
       assert.equal(sql(`select count(*) from public.memberships where user_id='${subject}';`),'0');
       assert.equal(sql(`select status::text||':'||version||':'||(redeemed_at is null)::text from public.invitations where id='${invitation}';`),kind==='renew_first'?'pending_issuance:2:true':'issued:1:true');
     }else{
-      assert.equal(sql(`select count(*) from public.memberships where user_id='${subject}' and role='member' and status='active';`),'1');
+      assert.equal(sql(`select count(*) from public.memberships where user_id='${subject}';`),'0','Redemption does not grant membership');
+      assert.equal(sql(`select status::text from public.pilot_applications where user_id='${subject}';`),'draft','A single draft survives the race');
       assert.equal(sql(`select status='redeemed' and redeemed_at>=password_established_at from public.invitations where id='${invitation}';`),'t');
       if(kind==='retry')assert.equal(sql(snapshot),winner.stdout.trim().split('\n')[1],'Concurrent identical retry changed completion records');
       if(kind==='redeem_cleanup')assert.equal(sql(`select count(*) from public.invitation_setup_authorizations where id='${authority}';`),'0','Cleanup failed to remove expired completion context');
     }
-    assert.equal(winner.stdout.trim().split('\n')[0],kind==='renew_first'?'reserved':kind==='cleanup_first'?'winner_ready':'redeemed');
+    assert.equal(winner.stdout.trim().split('\n')[0],kind==='renew_first'?'reserved':kind==='cleanup_first'?'winner_ready':'application_ready');
     console.log(`Redemption ${kind}: observed PostgreSQL lock overlap, no access before commit, final invariant preserved`);
   }finally{
     first?.child.stdin.end();second?.child.stdin.end();

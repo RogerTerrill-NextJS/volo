@@ -143,7 +143,7 @@ select is(pg_temp.finish_fixture(mode=>'release')->>'code','recorded','lost reco
 select is(pg_temp.snapshot(),(select value from password_state),'record/release preserve evidence');
 select is(pg_temp.begin_fixture()->>'code','password_established','password evidence skips mutation');
 select * from pg_temp.reject_finish('wrong operation cannot assert recorded success',operation=>'77000000-0000-4000-8000-000000000125');
-select is(public.redeem_invitation('33000000-0000-4000-8000-000000000124',1,pg_temp.authority(),repeat('c',64),'22000000-0000-4000-8000-000000000124','completion@example.invalid','55000000-0000-4000-8000-000000000124','https://complete.example.invalid')->>'code','redeemed','recorded evidence feeds existing redemption');
+select is(public.redeem_invitation('33000000-0000-4000-8000-000000000124',1,pg_temp.authority(),repeat('c',64),'22000000-0000-4000-8000-000000000124','completion@example.invalid','55000000-0000-4000-8000-000000000124','https://complete.example.invalid')->>'code','application_ready','recorded evidence creates an application draft');
 update public.memberships set status='disabled',disabled_at=now(),disabled_reason='Owned fixture' where user_id='22000000-0000-4000-8000-000000000124';
 create temporary table completed_state as select pg_temp.snapshot() as value;
 select is(pg_temp.begin_fixture()->>'code','redeemed','matching completed context is historical only');

@@ -370,6 +370,44 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"pilot_application_events": {
+                  Row: {
+                    "actor_id": string,"created_at": string,"previous_status": Database["public"]['Enums']["pilot_application_status"],"revision": number,"status": Database["public"]['Enums']["pilot_application_status"],"user_id": string
+                  }
+                  Insert: {
+                    "actor_id": string,"created_at": string,"previous_status": Database["public"]['Enums']["pilot_application_status"],"revision": number,"status": Database["public"]['Enums']["pilot_application_status"],"user_id": string
+                  }
+                  Update: {
+                    "actor_id"?: string,"created_at"?: string,"previous_status"?: Database["public"]['Enums']["pilot_application_status"],"revision"?: number,"status"?: Database["public"]['Enums']["pilot_application_status"],"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pilot_application_events_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "pilot_applications"
+      referencedColumns: ["user_id"]
+    }
+                  ]
+                },"pilot_applications": {
+                  Row: {
+                    "created_at": string,"information_request": string | null,"invitation_id": string,"revision": number,"status": Database["public"]['Enums']["pilot_application_status"],"updated_at": string,"user_id": string
+                  }
+                  Insert: {
+                    "created_at": string,"information_request"?: string | null,"invitation_id": string,"revision"?: number,"status"?: Database["public"]['Enums']["pilot_application_status"],"updated_at": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"information_request"?: string | null,"invitation_id"?: string,"revision"?: number,"status"?: Database["public"]['Enums']["pilot_application_status"],"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pilot_applications_invitation_id_fkey"
+      columns: ["invitation_id"]
+isOneToOne: true
+      referencedRelation: "invitations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"profile_photo_objects": {
                   Row: {
                     "cleanup_token": string | null,"cleanup_until": string | null,"expected_path": string | null,"expected_revision": number,"expires_at": string,"final_path": string,"id": string,"owner_id": string,"processing_until": string | null,"source_deleted": boolean,"source_path": string,"state": string
@@ -564,6 +602,9 @@ isOneToOne: false
 "lock_photo_owner":
 { Args: { "owner": string }; Returns: boolean
                            },
+"lock_pilot_applicant":
+{ Args: { "p_invitation_id": string,"p_user_id": string }; Returns: boolean
+                           },
 "mark_notification_read":
 { Args: { "p_notification_id": string }; Returns: Json
                            },
@@ -627,6 +668,9 @@ isOneToOne: false
 "reserve_profile_photo":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"review_pilot_application":
+{ Args: { "p_expected_revision": number,"p_information_request"?: string,"p_status": Database["public"]['Enums']["pilot_application_status"],"p_user_id": string }; Returns: Json
+                           },
 "save_flight_outcome":
 { Args: { "p_expected_revision": number,"p_flew_together": boolean,"p_request_id": string }; Returns: Json
                            },
@@ -642,6 +686,9 @@ isOneToOne: false
 "submit_flight_interest":
 { Args: { "p_flight_id": string,"p_introductory_note"?: string }; Returns: Json
                            },
+"submit_pilot_application":
+{ Args: { "p_expected_revision": number,"p_user_id": string }; Returns: Json
+                           },
 "submit_report":
 { Args: { "p_reason": string,"p_report_id": string,"p_target_id": string,"p_target_type": string }; Returns: Json
                            },
@@ -650,7 +697,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "flight_request_status": "pending"|"accepted"|"declined"|"withdrawn"|"cancelled","flight_status": "open"|"cancelled"|"completed","flight_visibility": "NETWORK"|"PRIVATE","invitation_send_kind": "initial"|"resend","invitation_send_outcome": "started"|"accepted"|"rejected"|"unknown","invitation_send_resolution": "accepted"|"rejected","invitation_status": "pending_issuance"|"issued"|"setup_verified"|"password_established"|"redeemed"|"revoked"|"superseded","member_role": "member"|"admin","membership_status": "active"|"disabled","pilot_designation": "student"|"licensed"
+            "flight_request_status": "pending"|"accepted"|"declined"|"withdrawn"|"cancelled","flight_status": "open"|"cancelled"|"completed","flight_visibility": "NETWORK"|"PRIVATE","invitation_send_kind": "initial"|"resend","invitation_send_outcome": "started"|"accepted"|"rejected"|"unknown","invitation_send_resolution": "accepted"|"rejected","invitation_status": "pending_issuance"|"issued"|"setup_verified"|"password_established"|"redeemed"|"revoked"|"superseded","member_role": "member"|"admin","membership_status": "active"|"disabled","pilot_application_status": "draft"|"pending_verification"|"under_review"|"additional_information_required"|"approved"|"declined","pilot_designation": "student"|"licensed"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -766,7 +813,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "flight_request_status": ["pending", "accepted", "declined", "withdrawn", "cancelled"],"flight_status": ["open", "cancelled", "completed"],"flight_visibility": ["NETWORK", "PRIVATE"],"invitation_send_kind": ["initial", "resend"],"invitation_send_outcome": ["started", "accepted", "rejected", "unknown"],"invitation_send_resolution": ["accepted", "rejected"],"invitation_status": ["pending_issuance", "issued", "setup_verified", "password_established", "redeemed", "revoked", "superseded"],"member_role": ["member", "admin"],"membership_status": ["active", "disabled"],"pilot_designation": ["student", "licensed"]
+            "flight_request_status": ["pending", "accepted", "declined", "withdrawn", "cancelled"],"flight_status": ["open", "cancelled", "completed"],"flight_visibility": ["NETWORK", "PRIVATE"],"invitation_send_kind": ["initial", "resend"],"invitation_send_outcome": ["started", "accepted", "rejected", "unknown"],"invitation_send_resolution": ["accepted", "rejected"],"invitation_status": ["pending_issuance", "issued", "setup_verified", "password_established", "redeemed", "revoked", "superseded"],"member_role": ["member", "admin"],"membership_status": ["active", "disabled"],"pilot_application_status": ["draft", "pending_verification", "under_review", "additional_information_required", "approved", "declined"],"pilot_designation": ["student", "licensed"]
           }
         }
 } as const

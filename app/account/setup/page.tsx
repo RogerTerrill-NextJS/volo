@@ -3,6 +3,7 @@ import Link from '../../_components/progress-link';
 import {redirect} from 'next/navigation';
 import {getVerifiedInvitationSetup,getInvitationCompletionCsrf} from '../../../lib/auth/invitation-setup';
 import {getAccess} from '../../../lib/auth/access';
+import {getOwnPilotApplication} from '../../../lib/auth/pilot-application';
 import PasswordSetupForm from './password-form';
 import {setupResultMessage} from '../../../lib/auth/invitation-setup-feedback';
 
@@ -20,6 +21,11 @@ export default async function AccountSetupPage({searchParams}:{searchParams:Prom
   const access=await getAccess();
   if(access.status==='authorized')redirect('/dashboard?from=account-setup');
   if(access.status==='unauthenticated')redirect('/login?reason=authentication-required');
+  if(access.status==='forbidden'){
+   const application=await getOwnPilotApplication();
+   if(application.status==='found')redirect('/account/application?from=account-setup');
+   if(application.status==='unavailable')status='unavailable';
+  }
   if(access.status==='unavailable')status='unavailable';
  }
  const message=setupResultMessage(query.result);

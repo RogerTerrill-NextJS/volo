@@ -474,13 +474,13 @@ try{
       completionResult(await postCompletion(f,{body:new URLSearchParams({password:f.password,passwordConfirmation:'different-password',csrf:f.csrf}).toString()}),'invalid_input');
       const retried=await page(f.session,{},'/account/setup?result=invalid_input');check(retried.body.includes('name="password"')&&!retried.body.includes(f.password),'retry form keeps authority without password echo');
       check((await completionCounts()).writes===counts.writes,'GET/query/invalid form perform no password mutation');
-      const done=await postCompletion(f);check(done.headers.get('location')===app.origin+'/dashboard','native setup contract completes');
-      const back=await page(f.session,{},'/account/setup');check(back.response.status===307&&back.response.headers.get('location')==='/dashboard?from=account-setup','refresh/back rechecks current membership and leaves setup without login loop');
+      const done=await postCompletion(f);check(done.headers.get('location')===app.origin+'/account/application','native setup contract completes');
+      const back=await page(f.session,{},'/account/setup');check(back.response.status===307&&back.response.headers.get('location')==='/account/application?from=account-setup','refresh/back rechecks the application and leaves setup without login loop');
       const stale=await completionFixture('setup-ui-revoked');await stack.revokeInvitation(stale.invitation.id,accounts.admin.id);
       const denied=await page(stale.session,{},'/account/setup');check(!denied.body.includes('name="password"'),'revoked authority does not render password form');
       const revokedRegistration=await page(stale.session,{},'/register');privatePolicy(revokedRegistration.response);
       check(revokedRegistration.body.includes('Open the invitation email')&&!revokedRegistration.body.includes('registration-preview-note'),'revoked invitation cannot see application fields');
-      return 'Actual setup page checks bound authority, native form/CSRF contract, safe accessible errors, rejected mismatch, current-member back navigation and revoked authority denial.';
+      return 'Actual setup page checks bound authority, native form/CSRF contract, safe accessible errors, rejected mismatch, applicant back navigation and revoked authority denial.';
     });
     await scenario('invitation_completion_native',async()=>{
       const f=await completionFixture('completion-success'),initialCounts=await completionCounts(),before=initialCounts.writes;
@@ -494,15 +494,28 @@ try{
       check((await completionCounts()).authReads===initialCounts.authReads,'Origin/CSRF/input/method checks run before any Auth reads or refresh');
       check((await completionCounts()).writes===before,'invalid completion never changes password');
       const policy=await app.request('/api/completion-policy',{session:f.session,method:'POST'});check((await policy.json()).code==='rejected','pinned Auth weak password definitely rejected');check((await completionCounts()).providerCode==='weak_password','real weak_password provider code characterized');
-      const count=(await completionCounts()).writes,done=await postCompletion(f);check(done.status===303&&done.headers.get('location')===app.origin+'/dashboard','successful completion redirects to dashboard');
+      const count=(await completionCounts()).writes,done=await postCompletion(f);check(done.status===303&&done.headers.get('location')===app.origin+'/account/application','successful completion opens application status');
       check(!f.session.cookieHeader().includes('volo-setup='),'success clears only setup cookie');
       check(f.session.cookieHeader().includes('auth-token'),'success retains Auth session');
-      check((await stack.readMembership(f.invitation.auth_user_id))?.role==='member','existing redemption creates member');
+      check(await stack.readMembership(f.invitation.auth_user_id)===null,'account setup does not create a membership');
+      const draft=await page(f.session,{},'/account/application');privatePolicy(draft.response);
+      check(draft.response.status===200&&draft.body.includes('Application draft'),'applicant sees their draft status');
+      const ordinary=await page(users.absent,{},'/account/application');privatePolicy(ordinary.response);
+      check(ordinary.body.includes('Access denied')&&!ordinary.body.includes('Application draft'),'unrelated session does not see application status');
       const login=await signInSession(stack,{id:f.invitation.auth_user_id,email:f.email,password:f.password});sessions.push(login);check(login.userId===f.invitation.auth_user_id,'new password logs in same subject');
-      const history=retained.clone();sessions.push(history);const replay=await postCompletion(f,{session:history});check(replay.status===303&&replay.headers.get('location')===app.origin+'/dashboard','historical retry completes through fresh access');
+      const history=retained.clone();sessions.push(history);const replay=await postCompletion(f,{session:history});check(replay.status===303&&replay.headers.get('location')===app.origin+'/account/application','historical retry resumes the same application');
       check((await completionCounts()).writes===count+1,'historical retry does not repeat password');
+      check((await read('/api/subject',{session:login})).status===403,'draft applicant cannot access the member API');
+      check((await login.reviewPilotApplication(f.invitation.auth_user_id,0,'approved')).error==='42501','applicant cannot approve their account');
+      check((await stack.submitPilotApplication(f.invitation.auth_user_id,0)).code==='submitted','trusted submission changes only application status');
+      const pending=await page(login,{},'/account/application');privatePolicy(pending.response);
+      check(pending.body.includes('Pending Verification')&&(await read('/api/subject',{session:login})).status===403,'submitted applicant remains outside the member workspace');
+      check((await users.admin.reviewPilotApplication(f.invitation.auth_user_id,1,'under_review')).code==='recorded','active administrator starts review');
+      const decisions=await Promise.all([users.admin,users.admin.clone()].map(session=>session.reviewPilotApplication(f.invitation.auth_user_id,2,'approved')));
+      check(decisions.map(result=>result.code).sort().join(',')==='already_recorded,recorded','concurrent approval is atomic and idempotent');
+      check((await read('/api/subject',{session:login})).status===200,'approved pilot can access the member API with the retained session');
       await stack.setMembership(f.invitation.auth_user_id,{role:'member',status:'disabled'});completionResult(await postCompletion(f,{session:retained}),'access_denied');check((await completionCounts()).writes===count+1,'disabled historical retry does not change password');check((await stack.readMembership(f.invitation.auth_user_id)).status==='disabled','retry preserves disabled membership');
-      return 'Production completion route: private native POST, Origin/CSRF/input/method denial, real weak_password rejection, same-subject password login, one member, history skips Auth and disabled membership stays denied.';
+      return 'Production completion route: private native POST, Origin/CSRF/input/method denial, real weak_password rejection, same-subject password login, application status without member access, concurrent admin approval grants access once, disabled membership stays denied.';
     });
     await scenario('invitation_completion_failure_recovery',async()=>{
       for(const mode of ['password-lost','record-lost','record-failure','redeem-lost']){
@@ -513,10 +526,10 @@ try{
           completionResult(response,'renew_invitation');completionResult(await postCompletion(f),'retry_later');check((await completionCounts()).writes===count+1,'unknown password response keeps reservation');check(await stack.readMembership(f.invitation.auth_user_id)===null,'unknown password grants no membership');
         }else if(mode==='record-failure'){
           completionResult(response,'retry_later');completionResult(await postCompletion(f),'password_rejected');check((await completionCounts()).providerCode==='same_password','real same_password provider rejection characterized');check(await stack.readMembership(f.invitation.auth_user_id)===null,'rejected same password grants no membership');
-          f.password='OwnedCompletion124Changed!';check((await postCompletion(f)).headers.get('location')===app.origin+'/dashboard','safe release allows corrected password');
+          f.password='OwnedCompletion124Changed!';check((await postCompletion(f)).headers.get('location')===app.origin+'/account/application','safe release allows corrected password');
         }else if(mode==='redeem-lost'){
-          completionResult(response,'retry_later');check((await postCompletion(f)).headers.get('location')===app.origin+'/dashboard','lost redemption response resumes history');check((await completionCounts()).writes===count+1,'lost redemption retry skips password');
-        }else check(response.headers.get('location')===app.origin+'/dashboard','lost record response reconciles committed evidence');
+          completionResult(response,'retry_later');check((await postCompletion(f)).headers.get('location')===app.origin+'/account/application','lost redemption response resumes history');check((await completionCounts()).writes===count+1,'lost redemption retry skips password');
+        }else check(response.headers.get('location')===app.origin+'/account/application','lost record response reconciles committed evidence');
       }
       return 'Real owned password PUT response loss denies without replay; committed evidence reconciles; failed recording safely releases; same_password classified; lost redemption response resumes without another password PUT.';
     });
@@ -576,25 +589,25 @@ try{
       await delay(1100);check((await renew(row)).body.data?.code==='accepted','expired setup can renew verification without expiring invitation');
       row=await stack.readInvitationForEmail(fixture.email);
       f=await acceptCompletionLink({email:fixture.email,invitation:row},linkFrom((await captured(fixture.email,3)).find(html=>linkFrom(html).searchParams.get('type')==='recovery')));
-      check((await postCompletion(f)).headers.get('location')===app.origin+'/dashboard','renewed old invitation completes');
-      const admitted=await read('/api/subject',{session:f.session});privatePolicy(admitted);const member=await admitted.json();
-      check(admitted.status===200&&member.userId===row.auth_user_id&&member.role==='member','fresh protected request admits same old invitation subject');
-      return 'Backdated real provider token rejected; year-2000 invitation stays eligible through invite/recovery renewal; separate 30-minute setup expires before password writes and fresh verification completes same member.';
+      check((await postCompletion(f)).headers.get('location')===app.origin+'/account/application','renewed old invitation completes');
+      const deniedMember=await read('/api/subject',{session:f.session});privatePolicy(deniedMember);
+      check(deniedMember.status===403&&await stack.readMembership(row.auth_user_id)===null,'old invitation creates an application without granting protected access');
+      return 'Backdated real provider token rejected; year-2000 invitation stays eligible through invite/recovery renewal; separate 30-minute setup expires before password writes and fresh verification opens the same applicant account.';
     });
     await scenario('invitation_completion_concurrency',async()=>{
       const f=await completionFixture('completion-race'),before=(await completionCounts()).writes;
       const requests=[f.session.clone(),f.session.clone()];sessions.push(...requests);
       const results=await Promise.all(requests.map(session=>postCompletion(f,{session})));
-      check(results.some(response=>response.headers.get('location')===app.origin+'/dashboard'),'one concurrent completion succeeds');
-      for(const response of results)check([app.origin+'/dashboard',app.origin+'/account/setup?result=retry_later'].includes(response.headers.get('location')),'other completion resumes safely or reports busy');
+      check(results.some(response=>response.headers.get('location')===app.origin+'/account/application'),'one concurrent completion succeeds');
+      for(const response of results)check([app.origin+'/account/application',app.origin+'/account/setup?result=retry_later'].includes(response.headers.get('location')),'other completion resumes safely or reports busy');
       check((await completionCounts()).writes===before+1,'concurrent completion makes one real provider password PUT');
       const row=await stack.readInvitationForEmail(f.email),member=await stack.readMembership(row.auth_user_id);
-      check(row.status==='redeemed'&&member.role==='member'&&member.status==='active','one atomic member redemption');
+      check(row.status==='redeemed'&&member===null,'one atomic application redemption without membership');
       for(const session of requests){
-        const response=await read('/api/subject',{session});privatePolicy(response);check(response.status===200&&(await response.json()).userId===row.auth_user_id,'fresh concurrent session sees same member');
+        const response=await read('/api/subject',{session});privatePolicy(response);check(response.status===403,'fresh concurrent session still lacks member access');
       }
-      check((await postCompletion(f)).headers.get('location')===app.origin+'/dashboard'&&(await completionCounts()).writes===before+1,'historical duplicate skips another password change');
-      return 'Two independent native requests produce one password PUT, one redeemed invitation/member and fresh same-subject access; duplicate completion is idempotent.';
+      check((await postCompletion(f)).headers.get('location')===app.origin+'/account/application'&&(await completionCounts()).writes===before+1,'historical duplicate skips another password change');
+      return 'Two independent native requests produce one password PUT, one redeemed invitation and an application without member access; duplicate completion is idempotent.';
     });
     await scenario('invitation_renewal_real_transports',async()=>{
       diagnosticStage='renew-unconfirmed';const {email,invitation}=await setupRenewal('renewal');
@@ -745,9 +758,9 @@ try{
           check(response.headers.getSetCookie().length>0&&session.cookieHeader()!==before,'Proxy persisted rotated cookies');
           const next=await read('/api/subject',{session,expectedUserId:id});check(next.status===200&&(await next.json()).userId===id,'next request identity from returned cookies');
         }));
-        const completed=await postCompletion(completion);check(completed.headers.get('location')===app.origin+'/dashboard','expired completion session refreshes through writable handler');
+        const completed=await postCompletion(completion);check(completed.headers.get('location')===app.origin+'/account/application','expired completion session refreshes through writable handler');
         check(completed.headers.getSetCookie().some(v=>v.includes('auth-token'))&&completion.session.cookieHeader()!==completionCookies,'completion persists refreshed Auth cookies');
-        const admitted=await app.request('/api/subject',{session:completion.session});check(admitted.status===200&&(await admitted.json()).userId===completion.invitation.auth_user_id,'next request admits same completion subject from returned cookies');
+        const application=await page(completion.session,{},'/account/application');check(application.response.status===200&&application.body.includes('Application draft'),'next request opens the same applicant draft from returned cookies');
         const bad=await read('/api/subject',{session:invalid});privatePolicy(bad);if(bad.status!==401){const observed=await invalid.probeRetainedCredentials();check(false,`expired invalid refresh denied (HTTP ${bad.status}; real refresh ${observed.refreshStatus??0}/${observed.refreshCode??observed.refresh})`);}await deny('json',invalid);check(Date.now()-started<=240000,'expiry scenario deadline');
         return {accessLifetimeSeconds:120,waitBoundSeconds:180,scenarioBoundSeconds:240};
       });
