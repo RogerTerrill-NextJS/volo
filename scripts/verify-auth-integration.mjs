@@ -274,8 +274,20 @@ try{
     });
     const linkFrom=html=>new URL(html.match(/href="([^"]+)"/)?.[1]?.replaceAll('&amp;','&'));
     const prepareConfirmation=async(link,session)=>{
-      const response=await app.request(link.pathname+link.search,{session});privatePolicy(response);await audit(response);
-      check(response.status===303&&response.headers.get('location')===app.origin+'/auth/confirm','provider URL becomes fixed clean location');
+      const openProviderLink=async()=>{
+        const response=await app.request(link.pathname+link.search,{session});privatePolicy(response);await audit(response);
+        return response;
+      };
+      let response=await openProviderLink();
+      // The full suite creates many owned invitations at one local origin.
+      // Give its one-minute transport limit time to clear before retrying once.
+      if(response.status===429){
+        console.log('WAIT for local invitation confirmation rate window');
+        await delay(61000,undefined,{signal:cancellation.signal});
+        response=await openProviderLink();
+      }
+      check(response.status===303&&response.headers.get('location')===app.origin+'/auth/confirm',
+        `provider URL becomes fixed clean location (HTTP ${response.status})`);
       check(response.headers.get('referrer-policy')==='no-referrer','confirmation suppresses referrer');
       const clean=await app.request('/auth/confirm',{session});privatePolicy(clean);const body=await clean.text();assertClean(body);
       check(clean.status===200&&body.includes('Accept invitation'),'clean static acceptance form');
