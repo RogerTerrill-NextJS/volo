@@ -12,6 +12,13 @@ import { refreshSupabaseSession } from "./lib/supabase/proxy.ts";
 export async function proxy(request: NextRequest) {
   const aliasResponse=previewAliasResponse(request,process.env.VOLO_MUTATION_ORIGIN??'',process.env.VOLO_PREVIEW_ALIAS_ORIGIN??'');
   if(aliasResponse)return aliasResponse;
+  if (["/register","/register/"].includes(request.nextUrl.pathname)) {
+    const headers=new Headers();applyPrivateResponseHeaders(headers);headers.set('Referrer-Policy','no-referrer');
+    if ([...request.nextUrl.searchParams.keys()].some(key=>key!=='_rsc')) {
+      return new NextResponse('Open the invitation email to continue.',{status:400,headers});
+    }
+    const {response}=await refreshSupabaseSession(request);for(const [key,value] of headers)response.headers.set(key,value);return response;
+  }
   if (["/reset-password","/reset-password/"].includes(request.nextUrl.pathname)) {
     const query=request.nextUrl.searchParams,results=query.getAll('result'),headers=new Headers();applyPrivateResponseHeaders(headers);headers.set('Referrer-Policy','no-referrer');
     if([...query.keys()].some(key=>!['result','_rsc'].includes(key))||results.length>1||(results.length===1&&!passwordResetMessage(results[0]))){
