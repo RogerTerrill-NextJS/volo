@@ -21,6 +21,16 @@ function fixture(){
 test('fresh completion orders verified password evidence before redemption and current access',async()=>{
  const f=fixture();assert.deepEqual(await completeInvitedAccount(input,f.ports),{code:'completed'});assert.deepEqual(f.calls,['begin','eligible','password','identity','record','redeem','access']);
 });
+test('application setup completes without granting or requiring membership',async()=>{
+ const f=fixture();
+ f.ports.store.redeem=async()=>{f.calls.push('redeem');return {code:'application_ready'};};
+ assert.deepEqual(await completeInvitedAccount(input,f.ports),{code:'application_ready'});
+ assert.deepEqual(f.calls,['begin','eligible','password','identity','record','redeem']);
+ f.calls.length=0;
+ f.ports.store.beginCompletion=async()=>({code:'redeemed',...context});
+ assert.deepEqual(await completeInvitedAccount(input,f.ports),{code:'application_ready'});
+ assert.deepEqual(f.calls,['redeem']);
+});
 test('password evidence and redeemed history resume without password writes',async()=>{
  for(const code of ['password_established','redeemed'] as const){const f=fixture();f.ports.store.beginCompletion=async()=>({code,...context});f.ports.store.redeem=async()=>{f.calls.push('redeem');return {code:'already_redeemed'};};assert.equal((await completeInvitedAccount(input,f.ports)).code,'completed');assert.deepEqual(f.calls,code==='redeemed'?['redeem','access']:['eligible','redeem','access']);}
 });

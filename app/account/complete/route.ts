@@ -45,8 +45,9 @@ export async function POST(request:NextRequest){
     const identity=await verifyConfirmationSession(passwordClient);return mutation.isUnavailable()?{code:'unavailable'}:identity;
    },
   });
-  if(result.code!=='completed')return redirect(result.code==='renew_required'?'renew_invitation':result.code);
-  const response=new NextResponse(null,{status:303,headers});response.headers.set('Location',new URL('/dashboard',origin).href);
+  if(result.code!=='completed'&&result.code!=='application_ready')return redirect(result.code==='renew_required'?'renew_invitation':result.code);
+  const destination=result.code==='application_ready'?'/account/application':'/dashboard';
+  const response=new NextResponse(null,{status:303,headers});response.headers.set('Location',new URL(destination,origin).href);
   response.cookies.set(names.setup,'',{path:'/',httpOnly:true,secure:names.secure,sameSite:'lax',maxAge:0});return response;
  }catch{return redirect('retry_later');}finally{verification?.close();mutation?.close();}
 }

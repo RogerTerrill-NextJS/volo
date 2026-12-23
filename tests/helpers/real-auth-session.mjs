@@ -69,6 +69,13 @@ function wrap(stack,jar,canaries=new Set()) {
       const response=await localFetch(stack)(`${stack.apiUrl}/rest/v1/memberships?user_id=eq.${targetId}&select=*`,{method,headers:{apikey:stack.publicKey,Authorization:`Bearer ${data.access_token}`,'content-type':'application/json',Prefer:'return=representation'},body:body===undefined?undefined:JSON.stringify(body)});
       return {status:response.status,rows:await response.json()};
     },
+    async reviewPilotApplication(targetId,revision,status) {
+      if(!/^[a-f0-9-]{36}$/i.test(targetId)||!Number.isSafeInteger(revision))throw new Error('Invalid application fixture');
+      const {data,error}=await client(stack,jar).rpc('review_pilot_application',{
+        p_user_id:targetId,p_expected_revision:revision,p_status:status,
+      }).retry(false);
+      return {code:data?.code??null,error:error?.code??null};
+    },
   };internals.set(session,{stack,jar,canaries});return session;
 }
 

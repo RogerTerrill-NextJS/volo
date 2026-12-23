@@ -301,6 +301,10 @@ export async function createLocalAuthStack({repositoryRoot,stateFile=path.join(e
         requireOwned(id);if(!['member','admin'].includes(role)||!['active','disabled'].includes(status))throw new Error('Invalid membership fixture');
         await api(`/rest/v1/memberships?user_id=eq.${id}`,{method:'PATCH',body:membership(role,status)});
       },
+      async submitPilotApplication(id,revision) {
+        requireOwned(id);if(!Number.isSafeInteger(revision)||revision<0)throw new Error('Invalid application fixture revision');
+        return api('/rest/v1/rpc/submit_pilot_application',{method:'POST',body:{p_user_id:id,p_expected_revision:revision}});
+      },
       async createOwnedMessage({id,conversation,sender,body,disableAfterInsert}){
         requireOwned(sender);if(disableAfterInsert!==undefined)requireOwned(disableAfterInsert);
         const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;

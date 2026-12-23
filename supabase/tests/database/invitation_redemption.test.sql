@@ -24,6 +24,7 @@ select is(public.record_verified_invitation_setup('22000000-0000-4000-8000-00000
 create function pg_temp.snapshot() returns jsonb language sql as $$
  select jsonb_build_object('invitation',(select to_jsonb(i) from public.invitations i where id='33000000-0000-4000-8000-000000000152'),
  'membership',(select to_jsonb(m) from public.memberships m where user_id='22000000-0000-4000-8000-000000000152'),
+ 'application',(select to_jsonb(a) from public.pilot_applications a where user_id='22000000-0000-4000-8000-000000000152'),
  'authority',(select to_jsonb(s) from public.invitation_setup_authorizations s where invitation_id='33000000-0000-4000-8000-000000000152'));
 $$;
 create function pg_temp.authority() returns uuid language sql as $$
@@ -112,27 +113,29 @@ $$;
 create trigger owned_fail_redemption before update on public.invitations for each row execute function pg_temp.fail_redemption();
 create temporary table before_failure as select pg_temp.snapshot() as value;
 select throws_ok('select pg_temp.redeem_fixture()','P0001','Owned forced failure','late failure propagates');
-select is(pg_temp.snapshot(),(select value from before_failure),'late failure rolls membership and invitation back');
+select is(pg_temp.snapshot(),(select value from before_failure),'late failure rolls application and invitation back');
 drop trigger owned_fail_redemption on public.invitations;
 -- Provider ban timestamps remain populated after the temporary ban expires.
 update auth.users set banned_until=clock_timestamp()-interval '1 minute' where id='22000000-0000-4000-8000-000000000152';
 set local role service_role;
 -- pg_temp helper is deliberately owned by postgres; the production RPC is invoked as service role.
-select is(public.redeem_invitation('33000000-0000-4000-8000-000000000152',1,(select setup_authorization_id from public.invitations where id='33000000-0000-4000-8000-000000000152'),repeat('d',64),'22000000-0000-4000-8000-000000000152','REDEEM+tag@example.invalid','55000000-0000-4000-8000-000000000152','https://redeem.example.invalid')->>'code','redeemed','old eligible invitation with expired ban commits through service role');
+select is(public.redeem_invitation('33000000-0000-4000-8000-000000000152',1,(select setup_authorization_id from public.invitations where id='33000000-0000-4000-8000-000000000152'),repeat('d',64),'22000000-0000-4000-8000-000000000152','REDEEM+tag@example.invalid','55000000-0000-4000-8000-000000000152','https://redeem.example.invalid')->>'code','application_ready','old eligible invitation with expired ban commits through service role');
 reset role;
-select ok((select role='member' and status='active' from public.memberships where user_id='22000000-0000-4000-8000-000000000152'),'only active member membership created');
-select ok((select status='redeemed' and redeemed_at>=password_established_at from public.invitations where id='33000000-0000-4000-8000-000000000152'),'redemption evidence committed with membership');
+select ok(not exists(select 1 from public.memberships where user_id='22000000-0000-4000-8000-000000000152'),'completed password setup grants no membership');
+select is((select status::text from public.pilot_applications where user_id='22000000-0000-4000-8000-000000000152'),'draft','completed setup creates one application draft');
+select ok((select status='redeemed' and redeemed_at>=password_established_at from public.invitations where id='33000000-0000-4000-8000-000000000152'),'redemption evidence committed with application draft');
 create temporary table completed_state as select pg_temp.snapshot() as value;
-select is(pg_temp.redeem_fixture()->>'code','already_redeemed','identical retry reports completion');
+select is(pg_temp.redeem_fixture()->>'code','application_ready','identical retry recovers the same application');
 select is(pg_temp.snapshot(),(select value from completed_state),'completed retry performs no writes');
 update auth.users set banned_until=clock_timestamp()+interval '1 day' where id='22000000-0000-4000-8000-000000000152';
 select * from pg_temp.expect_rejection('active ban on completed retry');
 update auth.users set banned_until=clock_timestamp()-interval '1 minute' where id='22000000-0000-4000-8000-000000000152';
-select is(pg_temp.redeem_fixture()->>'code','already_redeemed','expired ban permits historical completion retry');
+select is(pg_temp.redeem_fixture()->>'code','application_ready','expired ban permits historical completion retry');
 select is(public.read_verified_invitation_setup(repeat('d',64),'22000000-0000-4000-8000-000000000152','REDEEM+tag@example.invalid','55000000-0000-4000-8000-000000000152','https://redeem.example.invalid')->>'code','denied','retained completion context cannot authorize password setup');
 select * from pg_temp.expect_rejection('wrong digest on completed retry',digest=>repeat('e',64));
 select * from pg_temp.expect_rejection('wrong session on completed retry',session=>'55000000-0000-4000-8000-000000000153');
-update public.memberships set status='disabled',disabled_at=clock_timestamp(),disabled_reason='Owned fixture' where user_id='22000000-0000-4000-8000-000000000152';
+insert into public.memberships(user_id,status,disabled_at,disabled_reason)
+values('22000000-0000-4000-8000-000000000152','disabled',clock_timestamp(),'Owned fixture');
 update completed_state set value=pg_temp.snapshot();
 select is(pg_temp.redeem_fixture()->>'code','already_redeemed','completed retry reports historical completion after disabling');
 select is(pg_temp.snapshot(),(select value from completed_state),'retry never re-enables disabled membership');

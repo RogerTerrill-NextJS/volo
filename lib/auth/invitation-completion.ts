@@ -2,7 +2,7 @@ import 'server-only';
 import type {createConfirmationStore,CompletionContext,VerifiedConfirmation} from './invitation-confirmation-store.ts';
 import type {readInvitationEligibility} from './invitation-eligibility.ts';
 import type {getAccess} from './access.ts';
-export type CompletionCode='completed'|'password_rejected'|'retry_later'|'renew_required'|'access_denied';
+export type CompletionCode='application_ready'|'completed'|'password_rejected'|'retry_later'|'renew_required'|'access_denied';
 export type CompletionPorts={
  store:Pick<ReturnType<typeof createConfirmationStore>,'beginCompletion'|'recordPassword'|'releasePassword'|'redeem'>;
  newOperationId():string;eligible:typeof readInvitationEligibility;
@@ -47,6 +47,7 @@ export async function completeInvitedAccount(input:{setupDigest:string;identity:
    }
   }
   const redeemed=await ports.store.redeem(context);
+  if(redeemed.code==='application_ready')return {code:'application_ready'};
   if(redeemed.code==='unavailable')return {code:'retry_later'};
   if(redeemed.code!=='redeemed'&&redeemed.code!=='already_redeemed')return {code:'access_denied'};
   const access=await ports.access();

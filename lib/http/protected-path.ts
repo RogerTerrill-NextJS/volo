@@ -4,6 +4,7 @@ import "server-only";
 export function isProtectedPagePath(pathname: string): boolean {
   return pathname === "/" || pathname === "/login" || pathname === "/login/"
     || pathname === "/register" || pathname === "/register/"
+    || pathname === "/account/application" || pathname === "/account/application/"
     || pathname === "/account/setup" || pathname === "/account/setup/"
     || pathname === "/dashboard" || pathname.startsWith("/dashboard/")
     || pathname === "/reports" || pathname.startsWith("/reports/")

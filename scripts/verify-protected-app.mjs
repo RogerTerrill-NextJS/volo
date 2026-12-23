@@ -113,6 +113,7 @@ try {
     }
   };
   loginRedirect(await request("/dashboard"));
+  loginRedirect(await request("/account/application"));
   const login = await request("/login");
   assert.equal(login.response.status, 200); assert.match(login.body, /action="\/auth\/login"/);privateHeaders(login.response);
   for (const route of ['/login','/forgot-password','/reset-password']) {
@@ -202,6 +203,24 @@ try {
     assert.match(page.body, /Access denied/); assert.doesNotMatch(page.body, privateContent);
     assert.doesNotMatch(page.body, /aria-label="App navigation"/); privateHeaders(page.response);
   }
+  const applicant = await seed("pending-pilot", {
+    membership: "absent",
+    application: {status: "pending_verification", information_request: null},
+  });
+  const applicantDashboard = await request("/dashboard", applicant.jar);
+  privateHeaders(applicantDashboard.response);
+  assert.equal(applicantDashboard.response.headers.get("location"), "/account/application?from=dashboard");
+  assert.doesNotMatch(applicantDashboard.body, privateContent);
+  const applicantPage = await request("/account/application", applicant.jar);
+  privateHeaders(applicantPage.response);
+  assert.match(applicantPage.body, /Pending Verification/);
+  assert.doesNotMatch(applicantPage.body, privateContent);
+  applicant.entry.applicationFailure = "down";
+  const applicationOutage = await request("/dashboard", applicant.jar);
+  privateHeaders(applicationOutage.response);
+  assert.match(applicationOutage.body, /Unable to verify access/);
+  assert.match(applicationOutage.body, /href="\/dashboard"/);
+  assert.doesNotMatch(applicationOutage.body, privateContent);
   member.entry.status = "disabled";
   assert.match((await request("/dashboard", member.jar)).body, /Access denied/);
   member.entry.status = "active";
