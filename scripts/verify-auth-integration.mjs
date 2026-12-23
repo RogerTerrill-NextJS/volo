@@ -450,7 +450,18 @@ try{
       check(html.includes('name="password"')&&html.includes('name="passwordConfirmation"')&&html.includes('name="csrf"'),'only completion input contract');
       check(html.includes('autoComplete="new-password"')||html.includes('autocomplete="new-password"'),'password manager hints');
       check(html.includes('value="'+f.csrf+'"'),'existing domain separated CSRF rendered');
+      check(html.includes('href="/register"'),'verified invitees can reach registration from account setup');
       check(!html.includes(f.invitation.id)&&!html.includes(f.invitation.auth_user_id)&&!html.includes(f.password),'no setup identifiers or password rendered');
+      const registration=await page(f.session,{},'/register');privatePolicy(registration.response);
+      check(registration.response.status===200&&registration.response.headers.get('referrer-policy')==='no-referrer','verified registration is private');
+      check(/<fieldset[^>]*\bdisabled\b/.test(registration.body)&&!/<form\b/.test(registration.body),'application preview has disabled fields and no submission');
+      for(const label of ['First name','Middle name (optional)','Last name','Email','Pilot certificate type','Pilot certificate number','Pilot ratings','Home airport','Username','Password','PPL-Private Pilot','IR-Instrument Rating']){
+        check(registration.body.includes(label),'application preview includes '+label);
+      }
+      check(![f.email,f.invitation.id,f.csrf].some(value=>registration.body.includes(value)),'registration does not serialize invitation identity or authority');
+      const registrationWithoutInvite=await page(users.absent,{},'/register');privatePolicy(registrationWithoutInvite.response);
+      check(registrationWithoutInvite.body.includes('Open the invitation email')&&!registrationWithoutInvite.body.includes('registration-preview-note'),'ordinary session cannot see application fields');
+      check(await stack.readMembership(f.invitation.auth_user_id)===null,'reading registration does not create a membership');
       for(const result of ['invalid_input','password_rejected','retry_later','renew_invitation','access_denied']){
         const error=await page(f.session,{},'/account/setup?result='+result);privatePolicy(error.response);check(error.body.includes('role="alert"'),'recognized failure accessible');
       }
@@ -467,6 +478,8 @@ try{
       const back=await page(f.session,{},'/account/setup');check(back.response.status===307&&back.response.headers.get('location')==='/dashboard?from=account-setup','refresh/back rechecks current membership and leaves setup without login loop');
       const stale=await completionFixture('setup-ui-revoked');await stack.revokeInvitation(stale.invitation.id,accounts.admin.id);
       const denied=await page(stale.session,{},'/account/setup');check(!denied.body.includes('name="password"'),'revoked authority does not render password form');
+      const revokedRegistration=await page(stale.session,{},'/register');privatePolicy(revokedRegistration.response);
+      check(revokedRegistration.body.includes('Open the invitation email')&&!revokedRegistration.body.includes('registration-preview-note'),'revoked invitation cannot see application fields');
       return 'Actual setup page checks bound authority, native form/CSRF contract, safe accessible errors, rejected mismatch, current-member back navigation and revoked authority denial.';
     });
     await scenario('invitation_completion_native',async()=>{
@@ -514,6 +527,8 @@ try{
       for(const session of [foreign,alternate]){
         const response=await app.request('/api/confirmation-session',{session});privatePolicy(response);await audit(response,session.userId);
         const data=await response.json();check(data.session.code==='verified'&&data.setup.status==='denied','real verified identity/session cannot borrow setup');
+        const registration=await page(session,{},'/register');privatePolicy(registration.response);
+        check(registration.body.includes('Open the invitation email')&&!registration.body.includes('registration-preview-note'),'borrowed setup cannot see application fields');
         completionResult(await postCompletion(f,{session}),'access_denied');
       }
       check((await completionCounts()).writes===count&&await stack.readMembership(f.invitation.auth_user_id)===null,'borrowed setup never changes password or admits');

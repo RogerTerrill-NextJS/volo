@@ -80,7 +80,28 @@ test("public login provides the agreed destination and navigation home", async (
   assert.match(html, /type="password"[^>]*name="password"|name="password"[^>]*type="password"/);
   assert.doesNotMatch(html, /Sign-in is not available yet/);
   protectedPolicy(response);
+  assert.match(html, /href="\/register"[^>]*>Register<\/a>/);
   assert.match(html, /href="\/"/);
+});
+
+test("registration guides visitors without a verified invitation", async () => {
+  const response = await fetch(`${baseUrl}/register`, { signal: AbortSignal.timeout(5000) });
+  assert.equal(response.status, 200);
+  protectedPolicy(response);
+  const html = await response.text();
+  assert.match(html, /<h1[^>]*>Register<\/h1>/);
+  assert.match(html, /Open the invitation email/);
+  assert.match(html, /href="\/login"/);
+  assert.doesNotMatch(html, /<form\b|<input\b|<select\b/);
+});
+
+test("registration rejects unexpected query data without echoing it", async () => {
+  const canary = "registration-query-canary";
+  const response = await fetch(`${baseUrl}/register?invitation=${canary}`, { signal: AbortSignal.timeout(5000) });
+  assert.equal(response.status, 400);
+  assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+  protectedPolicy(response);
+  assert.doesNotMatch(await response.text(), new RegExp(canary));
 });
 
 function protectedPolicy(response) {
