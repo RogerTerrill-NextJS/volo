@@ -6,7 +6,8 @@ import { createConfirmationAuthTransport, verifyConfirmationSession } from '../.
 import { createConfirmationStore } from '../../../lib/auth/invitation-confirmation-store';
 import { readMutationForm } from '../../../lib/auth/mutation-input';
 import { checkMutationOrigin } from '../../../lib/auth/mutation-request';
-import { parsePilotRegistration, readRegistrationPolicies, type RegistrationErrors } from '../../../lib/auth/pilot-registration-input';
+import { parsePilotRegistration, type RegistrationErrors } from '../../../lib/auth/pilot-registration-input';
+import { getRegistrationPolicies } from '../../../lib/auth/registration-policies';
 import { createServerSupabaseClient } from '../../../lib/supabase/server';
 
 export type RegistrationFeedback = { message: string; errors?: RegistrationErrors };
@@ -17,7 +18,7 @@ export async function submitPilotRegistration(_: RegistrationFeedback | null, fo
   const origin = checkMutationOrigin(new Headers(await headers()), process.env.VOLO_MUTATION_ORIGIN ?? '');
   if (origin) return origin === 'unavailable' ? unavailable : denied;
 
-  const policies = readRegistrationPolicies(process.env.VOLO_REGISTRATION_POLICIES);
+  const policies = getRegistrationPolicies(process.env);
   if (!policies) return unavailable;
 
   let fields: Record<string, string>;

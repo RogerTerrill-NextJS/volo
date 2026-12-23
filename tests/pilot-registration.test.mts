@@ -31,3 +31,17 @@ test('registration requires two configured HTTPS policy links and versions',()=>
  }
  assert.equal(policies.privacy.version,'privacy-v1');
 });
+
+test('preview policies require an explicit Vercel Preview opt-in and canonical HTTPS origin',async()=>{
+ const {getRegistrationPolicies}=await import('../lib/auth/registration-policies.ts');
+ const preview={VERCEL_ENV:'preview',VOLO_REGISTRATION_PREVIEW_POLICIES:'true',VERCEL_URL:'test-preview.example.org'};
+ assert.deepEqual(getRegistrationPolicies(preview),{
+  terms:{url:'https://test-preview.example.org/preview-policies/terms',version:'preview-terms-v1'},
+  privacy:{url:'https://test-preview.example.org/preview-policies/privacy',version:'preview-privacy-v1'},
+ });
+ assert.equal(getRegistrationPolicies({...preview,VERCEL_ENV:'production'}),null);
+ assert.equal(getRegistrationPolicies({...preview,VOLO_REGISTRATION_PREVIEW_POLICIES:''}),null);
+ assert.equal(getRegistrationPolicies({...preview,VERCEL_URL:'http://localhost:3000'}),null);
+ assert.equal(getRegistrationPolicies({...preview,VOLO_REGISTRATION_POLICIES:'invalid'}),null);
+ assert.deepEqual(getRegistrationPolicies({...preview,VOLO_REGISTRATION_POLICIES:JSON.stringify(policies)}),policies);
+});

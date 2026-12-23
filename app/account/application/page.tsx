@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getPageAccess } from '../../../lib/auth/page-access';
 import { applicationStatusLabels, getOwnPilotApplication } from '../../../lib/auth/pilot-application';
 import { getOwnPilotRegistration } from '../../../lib/auth/pilot-registration';
-import { readRegistrationPolicies } from '../../../lib/auth/pilot-registration-input';
+import { getRegistrationPolicies } from '../../../lib/auth/registration-policies';
 import RegistrationForm from './registration-form';
 import AccessState from '../../(protected)/_components/access-state';
 
@@ -26,7 +26,7 @@ export default async function ApplicationPage() {
 
   const editable = application.status === 'found' &&
     (application.applicationStatus === 'draft' || application.applicationStatus === 'additional_information_required');
-  const policies = editable ? readRegistrationPolicies(process.env.VOLO_REGISTRATION_POLICIES) : null;
+  const policies = editable ? getRegistrationPolicies(process.env) : null;
   const draft = policies ? await getOwnPilotRegistration() : null;
 
   return (

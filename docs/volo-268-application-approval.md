@@ -10,4 +10,6 @@ The registration submit handler calls `submit_pilot_registration` to save the us
 
 Set the server-only `VOLO_REGISTRATION_POLICIES` variable in the deploy environment with the approved Terms of Service and Privacy Policy links and versions, using the format in `.env.example`. Both URLs must use HTTPS. Change the version whenever the corresponding policy changes. The application form is unavailable until both policies are configured. Each submission records the versions and acknowledgment time.
 
+For registration testing on Vercel, set `VOLO_REGISTRATION_PREVIEW_POLICIES=true` for the VOLO-266 Git branch in the Preview environment. With no approved policies configured, that deployment serves labeled test copies of both documents. Use fictional pilot details and an authorized test account. This setting does not provision the invitation configuration or apply database migrations.
+
 Coordinate the database and application rollout with registration submission (VOLO-266) and the review dashboard (VOLO-269). Applying the migration changes admission immediately. Publish the compatible application in the same release window once applicants can submit and administrators can review. Verify both operations in the deploy preview with disposable accounts before releasing.
