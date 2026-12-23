@@ -12,6 +12,7 @@ export async function startAccessFixture() {
   const profiles={rows:new Map(),writes:[],failure:null};
   const photos={objects:new Map(),reads:[],failure:null};
   const directory={rows:[],failure:null};
+  const applications={rows:[],failure:null};
   const encode=value=>Buffer.from(JSON.stringify(value)).toString("base64url");
   const user=id=>({id,aud:"authenticated",role:"authenticated",email:"fictional@example.invalid",
     app_metadata:{},user_metadata:{role:"admin",canary:accessCanaries[1]},created_at:"2026-01-01T00:00:00Z"});
@@ -78,6 +79,19 @@ export async function startAccessFixture() {
       if(failure(entry.applicationFailure,req,res))return;
       res.end(JSON.stringify(entry.membership==='absent'&&entry.application?[entry.application]:[]));return;
     }
+    if(req.method==='POST'&&['/rest/v1/rpc/admin_list_pilot_applications','/rest/v1/rpc/admin_get_pilot_application'].includes(url.pathname)){
+      const payload=JSON.parse(body),list=url.pathname.endsWith('admin_list_pilot_applications');
+      calls.push({service:'application-review',subject:entry?.id,method:req.method,list});
+      if(!entry||entry.role!=='admin'||entry.status!=='active'){failure('denied',req,res);return;}
+      if(failure(applications.failure,req,res))return;
+      if(list){
+        const rows=applications.rows.filter(row=>row.status===payload.p_status&&(!payload.p_after_user_id||row.userId>payload.p_after_user_id));
+        res.end(JSON.stringify(rows.map(({userId,email,status,submittedAt})=>({userId,email,status,submittedAt}))));
+      }else{
+        res.end(JSON.stringify(applications.rows.find(row=>row.userId===payload.p_user_id)??null));
+      }
+      return;
+    }
     if(req.method==='POST'&&url.pathname==='/rest/v1/rpc/get_own_ppl_certificate_number'){
       if(!entry||entry.status!=='active'){failure('denied',req,res);return;}
       if(failure(profiles.failure,req,res))return;
@@ -126,7 +140,7 @@ export async function startAccessFixture() {
   });
   server.listen(0,"127.0.0.1");await once(server,"listening");
   const origin=`http://127.0.0.1:${server.address().port}`;
-  return {origin,calls,unexpected,cases,invitations,profiles,photos,directory,async seed(label,options={}) {
+  return {origin,calls,unexpected,cases,invitations,profiles,photos,directory,applications,async seed(label,options={}) {
     const id=`aaaaaaaa-aaaa-4aaa-8aaa-${String(++sequence).padStart(12,"0")}`;
     const entry={label,id,role:"member",status:"active",...options};cases.set(label,entry);
     const jar=new Map();

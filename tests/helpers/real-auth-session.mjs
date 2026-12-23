@@ -71,8 +71,9 @@ function wrap(stack,jar,canaries=new Set()) {
     },
     async reviewPilotApplication(targetId,revision,status) {
       if(!/^[a-f0-9-]{36}$/i.test(targetId)||!Number.isSafeInteger(revision))throw new Error('Invalid application fixture');
-      const {data,error}=await client(stack,jar).rpc('review_pilot_application',{
+      const {data,error}=await client(stack,jar).rpc('admin_record_pilot_review',{
         p_user_id:targetId,p_expected_revision:revision,p_status:status,
+        ...(status==='approved'?{p_verification_reference:'Owned FAA review fixture',p_verification_date:new Date().toISOString().slice(0,10),p_verification_outcome:'matched'}:{}),
       }).retry(false);
       return {code:data?.code??null,error:error?.code??null};
     },

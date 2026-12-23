@@ -372,13 +372,13 @@ isOneToOne: false
                   ]
                 },"pilot_application_events": {
                   Row: {
-                    "actor_id": string,"created_at": string,"previous_status": Database["public"]['Enums']["pilot_application_status"],"revision": number,"status": Database["public"]['Enums']["pilot_application_status"],"user_id": string
+                    "actor_id": string,"created_at": string,"internal_note": string | null,"previous_status": Database["public"]['Enums']["pilot_application_status"],"revision": number,"status": Database["public"]['Enums']["pilot_application_status"],"user_id": string,"verification_date": string | null,"verification_outcome": string | null,"verification_reference": string | null
                   }
                   Insert: {
-                    "actor_id": string,"created_at": string,"previous_status": Database["public"]['Enums']["pilot_application_status"],"revision": number,"status": Database["public"]['Enums']["pilot_application_status"],"user_id": string
+                    "actor_id": string,"created_at": string,"internal_note"?: string | null,"previous_status": Database["public"]['Enums']["pilot_application_status"],"revision": number,"status": Database["public"]['Enums']["pilot_application_status"],"user_id": string,"verification_date"?: string | null,"verification_outcome"?: string | null,"verification_reference"?: string | null
                   }
                   Update: {
-                    "actor_id"?: string,"created_at"?: string,"previous_status"?: Database["public"]['Enums']["pilot_application_status"],"revision"?: number,"status"?: Database["public"]['Enums']["pilot_application_status"],"user_id"?: string
+                    "actor_id"?: string,"created_at"?: string,"internal_note"?: string | null,"previous_status"?: Database["public"]['Enums']["pilot_application_status"],"revision"?: number,"status"?: Database["public"]['Enums']["pilot_application_status"],"user_id"?: string,"verification_date"?: string | null,"verification_outcome"?: string | null,"verification_reference"?: string | null
                   }
                   Relationships: [
                     {
@@ -387,6 +387,25 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "pilot_applications"
       referencedColumns: ["user_id"]
+    }
+                  ]
+                },"pilot_application_submissions": {
+                  Row: {
+                    "details": NonNullable<Json>,"revision": number,"user_id": string
+                  }
+                  Insert: {
+                    "details": NonNullable<Json>,"revision": number,"user_id": string
+                  }
+                  Update: {
+                    "details"?: NonNullable<Json>,"revision"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pilot_application_submissions_user_id_revision_fkey"
+      columns: ["user_id","revision"]
+isOneToOne: true
+      referencedRelation: "pilot_application_events"
+      referencedColumns: ["user_id","revision"]
     }
                   ]
                 },"pilot_applications": {
@@ -495,8 +514,14 @@ isOneToOne: false
 "admin_get_member_details":
 { Args: { "p_target_id": string }; Returns: Json
                            },
+"admin_get_pilot_application":
+{ Args: { "p_user_id": string }; Returns: Json
+                           },
 "admin_hide_flight":
 { Args: { "p_flight_id": string,"p_reason": string }; Returns: Json
+                           },
+"admin_list_pilot_applications":
+{ Args: { "p_after_user_id"?: string,"p_status": Database["public"]['Enums']["pilot_application_status"] }; Returns: Json
                            },
 "admin_member_overview":
 { Args: { "p_after_user_id"?: string }; Returns: Json
@@ -506,6 +531,9 @@ isOneToOne: false
                            },
 "admin_prepare_account_deletion":
 { Args: { "p_request_id": string }; Returns: Json
+                           },
+"admin_record_pilot_review":
+{ Args: { "p_expected_revision": number,"p_information_request"?: string,"p_internal_note"?: string,"p_status": Database["public"]['Enums']["pilot_application_status"],"p_user_id": string,"p_verification_date"?: string,"p_verification_outcome"?: string,"p_verification_reference"?: string }; Returns: Json
                            },
 "attach_profile_photo":
 { Args: { "reservation_id": string }; Returns: Json
@@ -659,6 +687,9 @@ isOneToOne: false
 "request_has_deleted_pilot":
 { Args: { "p_request_id": string }; Returns: boolean
                            },
+"require_pilot_application_reviewer":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "reserve_invitation_resend":
 { Args: { "p_expected_version": number,"p_invitation_id": string,"p_operation_id": string,"p_requester_id": string }; Returns: Json
                            },
@@ -688,6 +719,9 @@ isOneToOne: false
                            },
 "submit_pilot_application":
 { Args: { "p_expected_revision": number,"p_user_id": string }; Returns: Json
+                           },
+"submit_pilot_application_details":
+{ Args: { "p_details": Json,"p_expected_revision": number,"p_user_id": string }; Returns: Json
                            },
 "submit_report":
 { Args: { "p_reason": string,"p_report_id": string,"p_target_id": string,"p_target_type": string }; Returns: Json

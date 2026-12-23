@@ -137,6 +137,41 @@ try {
   }
   assert.equal(backend.calls.length,beforeScanner,'confirmation reads bypass Auth and membership refresh');
   const member = await seed("member"), admin = await seed("admin", {role: "admin"});
+  const reviewTarget="00000000-0000-4000-8000-000000000269";
+  const reviewPath="/admin/applications/"+reviewTarget;
+  backend.applications.rows=[{
+    userId:reviewTarget,email:"review-pilot@example.invalid",status:"under_review",revision:2,
+    submittedAt:"2026-12-22T12:00:00Z",informationRequest:null,
+    details:{firstName:"Avery",lastName:"Aviator",certificate:"Private Pilot",certificateNumber:"FIXTURE-CERTIFICATE-269",ratings:["Instrument"],homeAirport:"KPAO"},
+    history:[{revision:2,actorId:admin.entry.id,status:"under_review",createdAt:"2026-12-22T13:00:00Z",
+      internalNote:"Reviewer-only note",verificationReference:null,verificationDate:null,verificationOutcome:null}],
+  }];
+  loginRedirect(await request(reviewPath));
+  const reviewCalls=()=>backend.calls.filter(call=>call.service==="application-review").length;
+  const beforeDenied=reviewCalls();
+  for(const route of ["/admin/applications?status=under_review",reviewPath]){
+    const denied=await request(route,member.jar);
+    privateHeaders(denied.response);
+    assert.match(denied.body,/Access denied/);
+    assert.doesNotMatch(denied.body,/FIXTURE-CERTIFICATE-269|Reviewer-only note|review-pilot@example.invalid/);
+  }
+  assert.equal(reviewCalls(),beforeDenied,"member requests do not query the review backend");
+  const reviewList=await request("/admin/applications?status=under_review",admin.jar);
+  privateHeaders(reviewList.response);
+  assert.match(reviewList.body,/review-pilot@example.invalid/);
+  assert.doesNotMatch(reviewList.body,/FIXTURE-CERTIFICATE-269|Reviewer-only note/);
+  const reviewDetail=await request(reviewPath,admin.jar);
+  privateHeaders(reviewDetail.response);
+  assert.match(reviewDetail.body,/FIXTURE-CERTIFICATE-269/);
+  assert.match(reviewDetail.body,/Reviewer-only note/);
+  assert.match(reviewDetail.body,/Approve membership/);
+  assert.doesNotMatch(reviewDetail.body,/type="file"/);
+  const emptyReview=await request("/admin/applications?status=declined",admin.jar);
+  assert.match(emptyReview.body,/No applications in this status/);
+  backend.applications.failure="down";
+  assert.match((await request(reviewPath,admin.jar)).body,/Unable to verify access/);
+  backend.applications.failure=null;
+  console.log("PASS: private pilot application lists, filters, reviewer detail and sanitized outages");
   loginRedirect(await request('/admin/invitations'));
   for(const headers of [{},{RSC:'1'},{RSC:'1','Next-Router-Prefetch':'1'}]){
     const count=backend.calls.filter(call=>call.service==='invitations').length;
