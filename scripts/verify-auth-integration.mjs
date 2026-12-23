@@ -462,17 +462,13 @@ try{
       check(html.includes('name="password"')&&html.includes('name="passwordConfirmation"')&&html.includes('name="csrf"'),'only completion input contract');
       check(html.includes('autoComplete="new-password"')||html.includes('autocomplete="new-password"'),'password manager hints');
       check(html.includes('value="'+f.csrf+'"'),'existing domain separated CSRF rendered');
-      check(html.includes('href="/register"'),'verified invitees can reach registration from account setup');
       check(!html.includes(f.invitation.id)&&!html.includes(f.invitation.auth_user_id)&&!html.includes(f.password),'no setup identifiers or password rendered');
       const registration=await page(f.session,{},'/register');privatePolicy(registration.response);
       check(registration.response.status===200&&registration.response.headers.get('referrer-policy')==='no-referrer','verified registration is private');
-      check(/<fieldset[^>]*\bdisabled\b/.test(registration.body)&&!/<form\b/.test(registration.body),'application preview has disabled fields and no submission');
-      for(const label of ['First name','Middle name (optional)','Last name','Email','Pilot certificate type','Pilot certificate number','Pilot ratings','Home airport','Username','Password','PPL-Private Pilot','IR-Instrument Rating']){
-        check(registration.body.includes(label),'application preview includes '+label);
-      }
+      check(registration.body.includes('Continue account setup')&&registration.body.includes('href="/account/setup"')&&!/<form\b/.test(registration.body),'verified invitation resumes password setup before registration');
       check(![f.email,f.invitation.id,f.csrf].some(value=>registration.body.includes(value)),'registration does not serialize invitation identity or authority');
       const registrationWithoutInvite=await page(users.absent,{},'/register');privatePolicy(registrationWithoutInvite.response);
-      check(registrationWithoutInvite.body.includes('Open the invitation email')&&!registrationWithoutInvite.body.includes('registration-preview-note'),'ordinary session cannot see application fields');
+      check(registrationWithoutInvite.body.includes('Open the invitation email')&&!registrationWithoutInvite.body.includes('Continue account setup'),'ordinary session cannot see application fields');
       check(await stack.readMembership(f.invitation.auth_user_id)===null,'reading registration does not create a membership');
       for(const result of ['invalid_input','password_rejected','retry_later','renew_invitation','access_denied']){
         const error=await page(f.session,{},'/account/setup?result='+result);privatePolicy(error.response);check(error.body.includes('role="alert"'),'recognized failure accessible');
@@ -491,7 +487,7 @@ try{
       const stale=await completionFixture('setup-ui-revoked');await stack.revokeInvitation(stale.invitation.id,accounts.admin.id);
       const denied=await page(stale.session,{},'/account/setup');check(!denied.body.includes('name="password"'),'revoked authority does not render password form');
       const revokedRegistration=await page(stale.session,{},'/register');privatePolicy(revokedRegistration.response);
-      check(revokedRegistration.body.includes('Open the invitation email')&&!revokedRegistration.body.includes('registration-preview-note'),'revoked invitation cannot see application fields');
+      check(revokedRegistration.body.includes('Open the invitation email')&&!revokedRegistration.body.includes('Continue account setup'),'revoked invitation cannot see application fields');
       return 'Actual setup page checks bound authority, native form/CSRF contract, safe accessible errors, rejected mismatch, applicant back navigation and revoked authority denial.';
     });
     await scenario('invitation_completion_native',async()=>{
@@ -512,6 +508,8 @@ try{
       check(await stack.readMembership(f.invitation.auth_user_id)===null,'account setup does not create a membership');
       const draft=await page(f.session,{},'/account/application');privatePolicy(draft.response);
       check(draft.response.status===200&&draft.body.includes('Application draft'),'applicant sees their draft status');
+      check(draft.body.includes(f.email)&&draft.body.includes('Submit application')&&draft.body.includes('https://policy.example.invalid/terms'),'verified draft exposes the executable registration form and configured policies');
+      check(!draft.body.includes('type="file"')&&!draft.body.includes('name="email"')&&!draft.body.includes('name="password"'),'application accepts neither ID documents nor existing account credentials');
       const ordinary=await page(users.absent,{},'/account/application');privatePolicy(ordinary.response);
       check(ordinary.body.includes('Access denied')&&!ordinary.body.includes('Application draft'),'unrelated session does not see application status');
       const login=await signInSession(stack,{id:f.invitation.auth_user_id,email:f.email,password:f.password});sessions.push(login);check(login.userId===f.invitation.auth_user_id,'new password logs in same subject');
@@ -519,15 +517,38 @@ try{
       check((await completionCounts()).writes===count+1,'historical retry does not repeat password');
       check((await read('/api/subject',{session:login})).status===403,'draft applicant cannot access the member API');
       check((await login.reviewPilotApplication(f.invitation.auth_user_id,0,'approved')).error==='42501','applicant cannot approve their account');
-      check((await stack.submitPilotApplication(f.invitation.auth_user_id,0)).code==='submitted','trusted submission changes only application status');
+      const details={revision:'0', first_name:'Owned', last_name:'Aviator', username:'owned_aviator',
+        certificate:'PPL-Private Pilot', certificate_number:'OWNED-123', ratings:'IR-Instrument Rating', home_airport:'KAJO',
+        accepted_terms:'yes',terms_version:'terms-v1',accepted_privacy:'yes',privacy_version:'privacy-v1'};
+      const submit=(fields,settings={})=>app.submitRegistration(fields,{session:login,formHtml:draft.body,...settings});
+      const stalePolicy=await submit({...details,terms_version:'old'});
+      check((await stalePolicy.text()).includes('The policies have changed'),'stale consent is rejected');
+      const deniedSubmission=await submit(details,{session:users.absent});
+      check((await deniedSubmission.text()).includes('Your session could not be verified')||deniedSubmission.status===403,'uninvited Auth session cannot submit a borrowed form');
+      const submitted=await submit(details);
+      check(submitted.status===303&&new URL(submitted.headers.get('location'),app.origin).pathname==='/account/application','registration POST redirects after submission');
       const pending=await page(login,{},'/account/application');privatePolicy(pending.response);
-      check(pending.body.includes('Pending Verification')&&(await read('/api/subject',{session:login})).status===403,'submitted applicant remains outside the member workspace');
+      check(pending.body.includes('Pending Verification')&&!pending.body.includes('Submit application')&&(await read('/api/subject',{session:login})).status===403,'submitted applicant remains outside the member workspace');
+      const reviewRoute='/admin/applications/'+f.invitation.auth_user_id;
+      const queue=await page(users.admin,{},'/admin/applications');
+      check(queue.body.includes(f.email)&&queue.body.includes(reviewRoute),'registration enters the admin review queue');
+      const detail=await page(users.admin,{},reviewRoute);
+      check(detail.body.includes('OWNED-123'),'administrator sees the submitted pilot certificate number');
       check((await users.admin.reviewPilotApplication(f.invitation.auth_user_id,1,'under_review')).code==='recorded','active administrator starts review');
-      const decisions=await Promise.all([users.admin,users.admin.clone()].map(session=>session.reviewPilotApplication(f.invitation.auth_user_id,2,'approved')));
+      check((await users.admin.reviewPilotApplication(f.invitation.auth_user_id,2,'additional_information_required','Confirm your home airport.')).code==='recorded','administrator requests a correction');
+      const correction=await page(login,{},'/account/application');privatePolicy(correction.response);
+      check(correction.body.includes('Confirm your home airport.')&&correction.body.includes('OWNED-123')&&correction.body.includes('Resubmit application'),'applicant can revise the prior submission in response to the request');
+      const resubmitted=await submit({...details,revision:'3',home_airport:'KSNA'},{formHtml:correction.body});
+      check(resubmitted.status===303,'native resubmission succeeds');
+      const latest=await page(users.admin,{},reviewRoute);
+      check(latest.body.includes('KSNA')&&latest.body.includes('Pending Verification'),'review page shows updated submission');
+      check((await read('/api/subject',{session:login})).status===403,'resubmission still requires approval');
+      check((await users.admin.reviewPilotApplication(f.invitation.auth_user_id,4,'under_review')).code==='recorded','updated application enters review');
+      const decisions=await Promise.all([users.admin,users.admin.clone()].map(session=>session.reviewPilotApplication(f.invitation.auth_user_id,5,'approved')));
       check(decisions.map(result=>result.code).sort().join(',')==='already_recorded,recorded','concurrent approval is atomic and idempotent');
       check((await read('/api/subject',{session:login})).status===200,'approved pilot can access the member API with the retained session');
       await stack.setMembership(f.invitation.auth_user_id,{role:'member',status:'disabled'});completionResult(await postCompletion(f,{session:retained}),'access_denied');check((await completionCounts()).writes===count+1,'disabled historical retry does not change password');check((await stack.readMembership(f.invitation.auth_user_id)).status==='disabled','retry preserves disabled membership');
-      return 'Production completion route: private native POST, Origin/CSRF/input/method denial, real weak_password rejection, same-subject password login, application status without member access, concurrent admin approval grants access once, disabled membership stays denied.';
+      return 'Production completion route: private native POST, Origin/CSRF/input/method denial, real weak_password rejection, same-subject password login, native registration and resubmission in the review queue, concurrent admin approval grants access once, disabled membership stays denied.';
     });
     await scenario('invitation_completion_failure_recovery',async()=>{
       for(const mode of ['password-lost','record-lost','record-failure','redeem-lost']){
@@ -553,7 +574,7 @@ try{
         const response=await app.request('/api/confirmation-session',{session});privatePolicy(response);await audit(response,session.userId);
         const data=await response.json();check(data.session.code==='verified'&&data.setup.status==='denied','real verified identity/session cannot borrow setup');
         const registration=await page(session,{},'/register');privatePolicy(registration.response);
-        check(registration.body.includes('Open the invitation email')&&!registration.body.includes('registration-preview-note'),'borrowed setup cannot see application fields');
+        check(registration.body.includes('Open the invitation email')&&!registration.body.includes('Continue account setup'),'borrowed setup cannot see application fields');
         completionResult(await postCompletion(f,{session}),'access_denied');
       }
       check((await completionCounts()).writes===count&&await stack.readMembership(f.invitation.auth_user_id)===null,'borrowed setup never changes password or admits');

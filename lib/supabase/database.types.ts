@@ -391,13 +391,13 @@ isOneToOne: false
                   ]
                 },"pilot_application_submissions": {
                   Row: {
-                    "details": NonNullable<Json>,"revision": number,"user_id": string
+                    "acknowledged_at": string | null,"details": NonNullable<Json>,"privacy_version": string | null,"revision": number,"terms_version": string | null,"user_id": string
                   }
                   Insert: {
-                    "details": NonNullable<Json>,"revision": number,"user_id": string
+                    "acknowledged_at"?: string | null,"details": NonNullable<Json>,"privacy_version"?: string | null,"revision": number,"terms_version"?: string | null,"user_id": string
                   }
                   Update: {
-                    "details"?: NonNullable<Json>,"revision"?: number,"user_id"?: string
+                    "acknowledged_at"?: string | null,"details"?: NonNullable<Json>,"privacy_version"?: string | null,"revision"?: number,"terms_version"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -410,13 +410,13 @@ isOneToOne: true
                   ]
                 },"pilot_applications": {
                   Row: {
-                    "created_at": string,"information_request": string | null,"invitation_id": string,"revision": number,"status": Database["public"]['Enums']["pilot_application_status"],"updated_at": string,"user_id": string
+                    "created_at": string,"information_request": string | null,"invitation_id": string,"revision": number,"status": Database["public"]['Enums']["pilot_application_status"],"updated_at": string,"user_id": string,"username": string | null
                   }
                   Insert: {
-                    "created_at": string,"information_request"?: string | null,"invitation_id": string,"revision"?: number,"status"?: Database["public"]['Enums']["pilot_application_status"],"updated_at": string,"user_id": string
+                    "created_at": string,"information_request"?: string | null,"invitation_id": string,"revision"?: number,"status"?: Database["public"]['Enums']["pilot_application_status"],"updated_at": string,"user_id": string,"username"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"information_request"?: string | null,"invitation_id"?: string,"revision"?: number,"status"?: Database["public"]['Enums']["pilot_application_status"],"updated_at"?: string,"user_id"?: string
+                    "created_at"?: string,"information_request"?: string | null,"invitation_id"?: string,"revision"?: number,"status"?: Database["public"]['Enums']["pilot_application_status"],"updated_at"?: string,"user_id"?: string,"username"?: string | null
                   }
                   Relationships: [
                     {
@@ -613,6 +613,9 @@ isOneToOne: false
 "get_or_create_flight_conversation":
 { Args: { "p_request_id": string }; Returns: string
                            },
+"get_own_pilot_registration":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "get_own_ppl_certificate_number":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
@@ -722,6 +725,9 @@ isOneToOne: false
                            },
 "submit_pilot_application_details":
 { Args: { "p_details": Json,"p_expected_revision": number,"p_user_id": string }; Returns: Json
+                           },
+"submit_pilot_registration":
+{ Args: { "p_details": Json,"p_expected_revision": number,"p_privacy_version": string,"p_session_id": string,"p_subject": string,"p_terms_version": string,"p_username": string }; Returns: Json
                            },
 "submit_report":
 { Args: { "p_reason": string,"p_report_id": string,"p_target_id": string,"p_target_type": string }; Returns: Json
