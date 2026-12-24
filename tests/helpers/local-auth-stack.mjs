@@ -303,7 +303,10 @@ export async function createLocalAuthStack({repositoryRoot,stateFile=path.join(e
       },
       async submitPilotApplication(id,revision) {
         requireOwned(id);if(!Number.isSafeInteger(revision)||revision<0)throw new Error('Invalid application fixture revision');
-        return api('/rest/v1/rpc/submit_pilot_application',{method:'POST',body:{p_user_id:id,p_expected_revision:revision}});
+        return api('/rest/v1/rpc/submit_pilot_application_details',{method:'POST',body:{
+          p_user_id:id,p_expected_revision:revision,
+          p_details:{firstName:'Avery',lastName:'Aviator',certificate:'Private Pilot',certificateNumber:'Fixture-269',ratings:[],homeAirport:'KPAO'},
+        }});
       },
       async createOwnedMessage({id,conversation,sender,body,disableAfterInsert}){
         requireOwned(sender);if(disableAfterInsert!==undefined)requireOwned(disableAfterInsert);

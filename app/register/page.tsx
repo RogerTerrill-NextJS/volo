@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from '../_components/progress-link';
 import { getVerifiedInvitationSetup } from '../../lib/auth/invitation-setup';
-import ApplicationPreview from './application-preview';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -21,8 +20,8 @@ export default async function RegisterPage() {
       <h1 className="text-3xl font-semibold tracking-tight">Register</h1>
       {invitation.status === 'authorized' ? (
         <>
-          <ApplicationPreview />
-          <Link href="/account/setup" prefetch={false} className={linkClass}>Back to account setup</Link>
+          <p className="text-zinc-700">Set your password to continue to the aviator application.</p>
+          <Link href="/account/setup" prefetch={false} className={linkClass}>Continue account setup</Link>
         </>
       ) : invitation.status === 'unavailable' ? (
         <>

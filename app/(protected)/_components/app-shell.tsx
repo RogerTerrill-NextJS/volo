@@ -30,6 +30,7 @@ export default function AppShell({children,isAdmin=false,documentNavigation=fals
           {isAdmin && <NavigationLink href="/admin/invitations" prefetch={false} className={navigationClass}>
             Invitations
           </NavigationLink>}
+          {isAdmin && <DocumentLink href="/admin/applications" className={navigationClass}>Aviator applications</DocumentLink>}
           {isAdmin && <NavigationLink href="/admin/members" prefetch={false} className={navigationClass}>Members</NavigationLink>}
           {isAdmin && <NavigationLink href="/admin/reports" prefetch={false} className={navigationClass}>Reports</NavigationLink>}
           {isAdmin && <NavigationLink href="/admin/metrics" prefetch={false} className={navigationClass}>MVP metrics</NavigationLink>}

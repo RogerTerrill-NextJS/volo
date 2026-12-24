@@ -26,7 +26,7 @@ export async function startRealAuthApp({repositoryRoot:root,stack,signal,applica
     recorder.listen(0,'127.0.0.1');await once(recorder,'listening');const recordOrigin=`http://127.0.0.1:${recorder.address().port}`;
     const port=applicationOrigin?Number(new URL(applicationOrigin).port):await reservePort(),origin=`http://127.0.0.1:${port}`;
     if(applicationOrigin&&origin!==applicationOrigin)throw new Error('Invalid owned application origin');
-    const env={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:process.env.TMPDIR,NEXT_TELEMETRY_DISABLED:'1',NEXT_PUBLIC_SUPABASE_URL:stack.apiUrl,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:stack.publicKey,VOLO_MUTATION_ORIGIN:origin,SUPABASE_SECRET_KEY:stack.serverSecret,VOLO_CONFIRMATION_KEYS:JSON.stringify({active:'fixture',keys:{fixture:randomBytes(32).toString('base64')}})};
+    const env={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:process.env.TMPDIR,NEXT_TELEMETRY_DISABLED:'1',NEXT_PUBLIC_SUPABASE_URL:stack.apiUrl,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:stack.publicKey,VOLO_MUTATION_ORIGIN:origin,VOLO_REGISTRATION_POLICIES:JSON.stringify({terms:{url:'https://policy.example.invalid/terms',version:'terms-v1'},privacy:{url:'https://policy.example.invalid/privacy',version:'privacy-v1'}}),SUPABASE_SECRET_KEY:stack.serverSecret,VOLO_CONFIRMATION_KEYS:JSON.stringify({active:'fixture',keys:{fixture:randomBytes(32).toString('base64')}})};
     await symlink(path.join(root,'node_modules'),path.join(directory,'node_modules'),'dir');
     for(const name of ['lib','app/_components','proxy.ts','tsconfig.json','next.config.ts'])await cp(path.join(root,name),path.join(directory,name),{recursive:true});
     await cp(path.join(root,'app/account'),path.join(directory,'app/account'),{recursive:true});
@@ -382,6 +382,9 @@ if(mode==='reconcile')policy.effect=async(member,input)=>{const observed=receipt
         if(transport==='native'){body=new FormData();for(const [key,value] of form.fields)body.append(key,value);for(const [key,value] of Object.entries(fields))body.set(key,value);}
         else {const data=new FormData();for(const [key,value] of form.fields)if(!key.startsWith('$ACTION_'))data.append(key,value);for(const [key,value] of Object.entries(fields))data.set(key,value);body=await encodeReply([null,data]);headers.set('Accept','text/x-component');headers.set('Next-Action',form.id);}
         return request('/admin/invitations',{session,method:'POST',headers,body});
+      },
+      submitRegistration(fields,settings={}) {
+        return invokeFlightAction('/account/application',fields,{transport:'native',...settings});
       },
       async createFlight(fields,{page=false,withPhoto=false,...settings}={}){
         if(withPhoto)fields={aircraft_photo:await uploadFlightPhoto(settings.session),...fields};

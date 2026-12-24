@@ -69,10 +69,12 @@ function wrap(stack,jar,canaries=new Set()) {
       const response=await localFetch(stack)(`${stack.apiUrl}/rest/v1/memberships?user_id=eq.${targetId}&select=*`,{method,headers:{apikey:stack.publicKey,Authorization:`Bearer ${data.access_token}`,'content-type':'application/json',Prefer:'return=representation'},body:body===undefined?undefined:JSON.stringify(body)});
       return {status:response.status,rows:await response.json()};
     },
-    async reviewPilotApplication(targetId,revision,status) {
+    async reviewPilotApplication(targetId,revision,status,informationRequest) {
       if(!/^[a-f0-9-]{36}$/i.test(targetId)||!Number.isSafeInteger(revision))throw new Error('Invalid application fixture');
-      const {data,error}=await client(stack,jar).rpc('review_pilot_application',{
+      const {data,error}=await client(stack,jar).rpc('admin_record_pilot_review',{
         p_user_id:targetId,p_expected_revision:revision,p_status:status,
+        ...(informationRequest?{p_information_request:informationRequest}:{}),
+        ...(status==='approved'?{p_verification_reference:'Owned FAA review fixture',p_verification_date:new Date().toISOString().slice(0,10),p_verification_outcome:'matched'}:{}),
       }).retry(false);
       return {code:data?.code??null,error:error?.code??null};
     },
