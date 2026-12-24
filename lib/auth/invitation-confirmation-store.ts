@@ -3,6 +3,7 @@ import {createClient} from '@supabase/supabase-js';
 import type {Database} from '../supabase/database.types.ts';
 import {getSupabasePrivilegedConfig} from '../supabase/privileged-config.mjs';
 import {invitationEmail,invitationUuid} from './invitation-send.ts';
+import type {RegistrationInput,RegistrationPolicies} from './pilot-registration-input.ts';
 import type {ConfirmationEnvelope} from './invitation-confirmation-crypto.ts';
 export type VerifiedConfirmation={subject:string;email:string;sessionId:string};
 export type ConfirmationResolution={code:'eligible';invitationId:string;version:number;attemptId:string|null};
@@ -42,6 +43,17 @@ function passwordArgs(input:CompletionContext&{operationId:string}){
  const i=input.identity;return {p_operation_id:input.operationId,p_invitation_id:input.invitationId,p_expected_version:input.version,p_setup_authorization_id:input.authorizationId,p_setup_digest:input.setupDigest,p_subject:i.subject,p_email:i.email,p_session_id:i.sessionId,p_origin:input.origin};
 }
 export function createConfirmationStore(){return {
+ async submitRegistration(identity:VerifiedConfirmation,input:RegistrationInput,policies:RegistrationPolicies){
+  try{
+   const {code}=await rpc('submit_pilot_registration',{
+    p_subject:identity.subject,p_session_id:identity.sessionId,p_expected_revision:input.revision,
+    p_username:input.username,p_details:input.details,
+    p_terms_version:policies.terms.version,p_privacy_version:policies.privacy.version,
+   });
+   if(code==='submitted'||code==='already_submitted'||code==='conflict'||code==='denied'||code==='invalid'||code==='username_taken')return code;
+  }catch{return 'unavailable';}
+  return 'unavailable';
+ },
  async recovery(action:'record'|'read'|'claim',input:{digest:string;identity:VerifiedConfirmation;origin:string}):Promise<{code:'recorded'|'authorized'|'claimed'|'denied'|'unavailable'}>{try{
   const i=input.identity,result=await rpc(action==='record'?'record_password_recovery':action==='read'?'read_password_recovery':'claim_password_recovery',{p_digest:input.digest,p_subject:i.subject,p_email:i.email,p_session_id:i.sessionId,p_origin:input.origin});
   const expected=action==='record'?'recorded':action==='read'?'authorized':'claimed';

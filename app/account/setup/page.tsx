@@ -33,12 +33,9 @@ export default async function AccountSetupPage({searchParams}:{searchParams:Prom
   <div className="space-y-3">
    <p className="text-sm font-medium text-zinc-600">Volo</p>
    <h1 className="text-3xl font-semibold tracking-tight">{status==='form'?'Complete your account':status==='unavailable'?'Setup is temporarily unavailable':'Invitation required'}</h1>
-   <p className="text-zinc-600">{status==='form'?'Choose a password to finish setting up your invited account.':status==='unavailable'?'We could not check your invitation. Wait a moment, then try again.':'Open your invitation email to continue. If your setup session has ended, ask the person who invited you to renew your invitation.'}</p>
+   <p className="text-zinc-600">{status==='form'?'Choose a password to continue to the aviator application.':status==='unavailable'?'We could not check your invitation. Wait a moment, then try again.':'Open your invitation email to continue. If your setup session has ended, ask the person who invited you to renew your invitation.'}</p>
   </div>
-  {status==='form'&&csrf?<>
-   <PasswordSetupForm csrf={csrf} message={message}/>
-   <Link href="/register" prefetch={false} className="w-fit text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4">Preview the aviator application</Link>
-  </>:<>
+  {status==='form'&&csrf?<PasswordSetupForm csrf={csrf} message={message}/>:<>
    {status==='unavailable'&&<a href="/account/setup" className="w-fit rounded-lg border border-zinc-300 px-4 py-2 font-medium focus-visible:outline-2 focus-visible:outline-offset-4">Try again</a>}
    <Link href="/" prefetch={false} className="w-fit text-sm font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4">Back to home</Link>
   </>}
